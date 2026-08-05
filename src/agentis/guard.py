@@ -10,9 +10,9 @@ Two properties matter more than the arithmetic:
 It fails closed. With a cap set and no readable total, the command refuses. An
 unknown amount is not a small amount.
 
-It cannot be forgotten. A command declared `costly=True` that returns without
-consulting the guard raises, a bug in the CLI, caught by its own test suite,
-rather than a review comment someone waves through.
+It cannot be forgotten. A command decorated `@costly` that returns without
+consulting the guard raises. That is a bug in the CLI, caught by its own test
+suite, rather than a review comment someone waves through.
 """
 
 from __future__ import annotations
@@ -87,13 +87,13 @@ class Guard(BaseModel):
         if amount is None:
             raise RefusedError(
                 f"cannot determine the total for {what}, and a limit of "
-                f"{self.describe()} is set, refusing to proceed blind",
+                f"{self.describe()} is set; refusing to proceed blind",
                 remedy="establish the total first, or clear the limit deliberately",
             )
         if amount > self.limit:
             raise RefusedError(
                 f"{what} would be {self.amount(amount)}, over the limit of "
-                f"{self.describe()}, refusing",
+                f"{self.describe()}; refusing",
                 remedy=(
                     f"reduce the request below {self.amount(self.limit)}, or raise "
                     f"the limit deliberately"
@@ -103,8 +103,8 @@ class Guard(BaseModel):
     def waive(self, why: str) -> None:
         """Record that a costly command deliberately needs no check.
 
-        Rare and it should look deliberate in a diff, `why` is required so the
-        reason survives in the source.
+        Rare, and it should look deliberate in a diff, so `why` is required and
+        stays in the source.
         """
         if not why:
             raise ValueError("waive() needs a reason")

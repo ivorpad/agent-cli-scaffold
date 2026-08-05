@@ -237,6 +237,15 @@ class TestGuard:
         assert run("blind", "--max", "5").returncode == int(ExitCode.REFUSED)
         assert run("blind").returncode == 0  # no cap, nothing to fail closed about
 
+    def test_waiving_needs_a_stated_reason(self):
+        """The escape hatch exists, but it has to leave a trace in the source."""
+        g = Guard.resolve(flag=5)
+        with pytest.raises(ValueError):
+            g.waive("")
+        assert not g.consulted
+        g.waive("dry run, nothing is written")
+        assert g.consulted
+
     def test_the_env_var_caps_the_cli_too(self):
         p = run("spend", "10", env={"FIXTURE_MAX": "5"})
         assert p.returncode == int(ExitCode.REFUSED)
