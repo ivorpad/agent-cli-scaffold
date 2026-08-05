@@ -65,6 +65,14 @@ def blind(ctx: typer.Context) -> None:
 
 
 @app.command()
+def report(ctx: typer.Context) -> None:
+    """Emit a result and then fail, the way `agentis check` does."""
+    s = Session.get(ctx)
+    s.out.emit({"results": [1, 2, 3], "failed": 1})
+    raise agentis.UpstreamError("1 check failed")
+
+
+@app.command()
 @agentis.costly
 def sloppy(ctx: typer.Context) -> None:
     """Deliberately forgets the guard. Should be caught as a CLI bug."""

@@ -78,6 +78,29 @@ class TestCompactStaysSmall:
         assert compact({}) == {}
 
 
+class TestTheChecklistStillPasses:
+    """The safety properties, asserted without naming any function.
+
+    Adapting a scaffold means renaming things, and a test that imports
+    `compact` by name breaks the moment you split it in two. The tempting fix
+    is to delete the test. Measured: a weak model handed this template renamed
+    `compact`, deleted the two truncation tests that no longer imported, and
+    shipped a tool that silently truncated. `pytest` was green.
+
+    This one reads the source instead, so it survives your renames and fails on
+    your deletions.
+    """
+
+    def test_no_mechanical_check_fails(self):
+        from agentis.checks import run_checks
+
+        failed = [r for r in run_checks(ROOT) if not r["ok"] and not r["manual"]]
+        assert not failed, (
+            "agentis check would fail on: "
+            + ", ".join(f"{r['name']} ({r['detail']})" for r in failed)
+        )
+
+
 class TestTheSkillStaysThin:
     def test_it_exists_and_ships_with_the_tool(self):
         assert (ROOT / "skill" / "SKILL.md").exists()

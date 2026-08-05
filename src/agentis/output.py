@@ -34,6 +34,27 @@ def estimate_tokens(text: str) -> int:
     return len(text) // 4
 
 
+#: Whether a JSON document has already gone to stdout this process.
+#:
+#: There is one stdout, and the error path usually runs on a different Output
+#: instance from the one that emitted the result, so this cannot live on self.
+#: A command that emits and *then* fails would otherwise write two concatenated
+#: documents, and "stdout parses whole" quietly stops being true. Found by
+#: piping `agentis check --json` into jq, which is exactly how a caller uses it.
+_STDOUT_HAS_JSON = False
+
+
+def _write_json(payload: Any) -> None:
+    global _STDOUT_HAS_JSON
+    json.dump(payload, sys.stdout, indent=2, default=str)
+    sys.stdout.write("\n")
+    _STDOUT_HAS_JSON = True
+
+
+def stdout_has_json() -> bool:
+    return _STDOUT_HAS_JSON
+
+
 class Output:
     """The one thing a command writes through."""
 
@@ -59,8 +80,7 @@ class Output:
         """
         payload = record if (self.raw or compact is None) else compact(record)
         if self.as_json:
-            json.dump(payload, sys.stdout, indent=2, default=str)
-            sys.stdout.write("\n")
+            _write_json(payload)
             return
         if render is None:
             # No human renderer supplied: still print the trimmed record, not the
@@ -74,10 +94,14 @@ class Output:
         self.err.print(message)
 
     def fail(self, exc: AgentisError) -> ExitCode:
-        """Report a failure in both channels and hand back its exit code."""
-        if self.as_json:
-            json.dump(exc.envelope, sys.stdout, indent=2)
-            sys.stdout.write("\n")
+        """Report a failure in both channels and hand back its exit code.
+
+        If a result already went to stdout, the envelope is withheld from it:
+        one document, or the caller's parser breaks on the second. The failure
+        still reaches them through stderr and, decisively, the exit code.
+        """
+        if self.as_json and not stdout_has_json():
+            _write_json(exc.envelope)
         self.err.print(f"[red]{exc.code.kind.replace('_', ' ')}:[/] {exc}")
         if exc.remedy:
             self.err.print(f"[dim]-> {exc.remedy}[/]")

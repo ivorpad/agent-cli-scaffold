@@ -76,6 +76,16 @@ def new(
     if not TEMPLATE.is_dir():
         raise agentis.NotFoundError(f"template missing at {TEMPLATE}")
 
+    # `--dest` defaults to the working directory, and `uv run --directory
+    # <agentis> agentis new ...` makes that the agentis checkout. Measured: a
+    # weak model did exactly that, scaffolded into the framework's own tree,
+    # then moved it by hand. Say so rather than let it look intentional.
+    if REPO_ROOT in target.parents:
+        session.out.note(
+            f"[yellow]note:[/] creating {name} inside the agentis checkout at "
+            f"{REPO_ROOT}.\nPass --dest to put it somewhere else."
+        )
+
     written = _render(TEMPLATE, target, name, description, triggers)
     session.out.emit(
         {"created": str(target), "files": written, "name": name},

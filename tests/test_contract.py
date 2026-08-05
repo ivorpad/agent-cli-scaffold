@@ -125,6 +125,18 @@ class TestStdoutDiscipline:
     def test_default_output_stays_inside_the_context_budget(self):
         assert estimate_tokens(run("get", "abc", "--json").stdout) < 5_000
 
+    def test_a_command_that_emits_then_fails_still_writes_one_document(self):
+        """Found by piping `agentis check --json` into jq, which choked.
+
+        Two concatenated JSON documents are each valid and the stream is not.
+        The failure still arrives, by exit code and by stderr.
+        """
+        p = run("report", "--json")
+        assert p.returncode == int(ExitCode.ERROR)
+        body = json.loads(p.stdout)  # raises on trailing data
+        assert body["failed"] == 1
+        assert "1 check failed" in p.stderr
+
 
 class TestGlobalFlagsWorkAnywhere:
     def test_after_the_subcommand(self):
