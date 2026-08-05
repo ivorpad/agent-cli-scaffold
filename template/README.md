@@ -72,8 +72,14 @@ stderr.
 ```bash
 uv sync
 uv run pytest -q
+agentis check .        # exits non-zero while anything fails
 ```
 
-Before shipping, work the checklist in the agent-cli playbook, and run the
-dumb-subagent test: a weak model, a vague prompt that does not name this tool,
-and verify what it reports against the real thing.
+`pyproject.toml` points `agentis` at an absolute path on the machine that
+scaffolded this, because agentis is not published yet. Moving or renaming that
+directory breaks `uv sync` here. Fix the path in `[tool.uv.sources]`, or drop
+that section once agentis is on an index.
+
+Before shipping, work the checklist, and run the dumb-subagent test: a weak
+model, a vague prompt that does not name this tool, and verify what it reports
+against the real thing rather than believing the report.
