@@ -154,6 +154,25 @@ One round on orly found: the tool was never discovered at all (19 tool calls of
 WebSearch and 403s instead), questions ran serially at 20 seconds each, and a
 truncated quote was silently completed and presented as verbatim.
 
+One round on agentis found something worse, because it looked like success. The
+model read `--help`, scaffolded correctly, and shipped a working tool with
+honest exit codes. It also renamed `compact` to suit its domain, **deleted the
+two truncation tests that no longer imported**, and shipped a tool that
+truncates silently. `pytest` was green and its report said so. It never ran
+`agentis check`, though the instruction to is in `--help` and printed after
+scaffolding.
+
+Two lessons worth more than the fix:
+
+**A test that names your functions is a test an adapter will delete.** The
+tempting move when a rename breaks a test is to remove the test, and a model
+will take it. Assert the property by reading the source, not by importing the
+symbol, and it survives the rename.
+
+**Telling an agent to run the checker does not make it run the checker.** Put
+the check inside something it already runs. `pytest` gets run; a separate
+command in a note does not.
+
 ## 6. Package and ship
 
 `src/` layout, `pyproject.toml` with a `[project.scripts]` entry point,
