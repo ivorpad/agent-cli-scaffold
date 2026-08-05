@@ -1,0 +1,84 @@
+"""What goes to stdout, what goes to stderr, and how much of it.
+
+Three rules the caller can rely on:
+
+Under `--json`, stdout carries JSON and nothing else. Not a progress line, not a
+warning, not "done." A caller piping into a parser cannot skip your prose.
+
+Compact is the default. The full upstream record is behind `--raw`. orly's
+untrimmed record was ~14k tokens per invocation against ~2.4k trimmed, and the
+untrimmed version was worse to read as well as more expensive.
+
+Errors appear in both places. Human text on stderr, and, under `--json`, a
+typed object on stdout too, because a caller parsing stdout cannot see stderr.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from typing import Any, Callable
+
+from rich.console import Console
+
+from .errors import AgentisError
+from .exits import ExitCode
+
+#: A single invocation costing more than this is a defect, not a preference.
+#: Roughly a quarter of an agent's useful working memory spent on one tool call.
+TOKEN_BUDGET = 5_000
+
+
+def estimate_tokens(text: str) -> int:
+    """Deliberately crude: ~4 chars per token. Good enough to catch a regression."""
+    return len(text) // 4
+
+
+class Output:
+    """The one thing a command writes through."""
+
+    def __init__(self, *, as_json: bool = False, raw: bool = False):
+        self.as_json = as_json
+        self.raw = raw
+        # soft_wrap when piped so URLs and quotes survive redirection intact;
+        # rich would otherwise hard-wrap them at 80 columns and corrupt them.
+        self.console = Console(soft_wrap=not sys.stdout.isatty())
+        self.err = Console(stderr=True)
+
+    def emit(
+        self,
+        record: Any,
+        *,
+        compact: Callable[[Any], Any] | None = None,
+        render: Callable[[Any, Console], None] | None = None,
+    ) -> None:
+        """Write one result in whichever shape was asked for.
+
+        `compact` trims the record for machines; `render` draws it for humans.
+        A CLI that supplies neither still works, it just prints JSON.
+        """
+        payload = record if (self.raw or compact is None) else compact(record)
+        if self.as_json:
+            json.dump(payload, sys.stdout, indent=2, default=str)
+            sys.stdout.write("\n")
+            return
+        if render is None:
+            # No human renderer supplied: still print the trimmed record, not the
+            # whole upstream blob. --raw is the only way to ask for everything.
+            self.console.print_json(data=payload, default=str)
+        else:
+            render(payload, self.console)
+
+    def note(self, message: str) -> None:
+        """Progress and asides. Always stderr, stdout belongs to the result."""
+        self.err.print(message)
+
+    def fail(self, exc: AgentisError) -> ExitCode:
+        """Report a failure in both channels and hand back its exit code."""
+        if self.as_json:
+            json.dump(exc.envelope, sys.stdout, indent=2)
+            sys.stdout.write("\n")
+        self.err.print(f"[red]{exc.code.kind.replace('_', ' ')}:[/] {exc}")
+        if exc.remedy:
+            self.err.print(f"[dim]-> {exc.remedy}[/]")
+        return exc.code

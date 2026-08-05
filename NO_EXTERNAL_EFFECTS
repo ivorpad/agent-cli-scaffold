@@ -1,0 +1,8 @@
+agentis has no command that spends money, sends anything, or deletes state.
+
+`new` writes a new directory and refuses if one is already there; `check` and
+`rules` only read. So there is nothing to cap, and this file says that
+deliberately rather than leaving the checklist item quietly unanswered.
+
+Delete this the moment a command here gains an external effect, and put
+@costly on it instead.

@@ -1,0 +1,306 @@
+"""The agent-facing contract, asserted.
+
+Every test here corresponds to a rule in PLAYBOOK.md that something real got
+wrong first. A CLI built on agentis inherits these guarantees; this suite is
+what makes "inherits" mean something.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+import pytest
+
+from agentis import (
+    ExitCode,
+    Guard,
+    Output,
+    RefusedError,
+    elide,
+    estimate_tokens,
+    mark_truncation,
+    read_json,
+    state_dir,
+    write_atomic,
+)
+from agentis.app import hoist_globals
+from agentis.exits import SOFTWARE_BUG, help_table
+
+FIXTURE = Path(__file__).parent / "fixture_cli.py"
+
+
+def run(*args: str, env: dict | None = None) -> subprocess.CompletedProcess:
+    """Invoke the fixture CLI as a real process, streams kept apart."""
+    return subprocess.run(
+        [sys.executable, str(FIXTURE), *args],
+        capture_output=True,
+        text=True,
+        env={**os.environ, **(env or {})},
+    )
+
+
+class TestExitCodes:
+    def test_are_distinct(self):
+        values = [int(c) for c in ExitCode]
+        assert len(values) == len(set(values))
+
+    def test_fit_in_a_shell_exit_status(self):
+        assert all(0 <= int(c) <= 255 for c in ExitCode)
+
+    def test_only_transient_failure_is_retryable(self):
+        retryable = {c.kind for c in ExitCode if c.retryable}
+        assert retryable == {"error"}
+
+    def test_the_help_table_is_generated_not_transcribed(self):
+        """Add a code to the enum and --help gains a row, with no second edit."""
+        table = help_table()
+        for code in ExitCode:
+            assert f" {int(code)}  {code.kind}" in table
+            assert code.blurb.split(";")[0][:30] in table
+
+    def test_the_help_table_fits_an_eighty_column_terminal(self):
+        # rich re-wraps anything wider, and a re-wrapped table stops being one.
+        assert max(len(line) for line in help_table().splitlines()) <= 78
+
+    def test_a_software_bug_is_not_mistaken_for_retryable(self):
+        assert SOFTWARE_BUG not in {int(c) for c in ExitCode}
+        assert SOFTWARE_BUG != int(ExitCode.ERROR)
+
+
+class TestErrorsReachBothChannels:
+    def test_not_found_exits_three_with_a_json_object_on_stdout(self):
+        p = run("get", "missing", "--json")
+        assert p.returncode == int(ExitCode.NOT_FOUND) == 3
+        body = json.loads(p.stdout)
+        assert body["error"] == "not_found"
+        assert body["exit_code"] == 3
+        assert body["retryable"] is False
+        assert body["remedy"]
+
+    def test_a_retryable_failure_says_so(self):
+        body = json.loads(run("get", "flaky", "--json").stdout)
+        assert body["retryable"] is True
+
+    def test_auth_and_timeout_get_their_own_codes(self):
+        assert run("get", "locked").returncode == int(ExitCode.AUTH)
+        assert run("get", "slow").returncode == int(ExitCode.TIMEOUT)
+
+    def test_a_usage_error_is_json_too(self):
+        """The failure an agent is most likely to cause must still be parseable."""
+        p = run("nosuchcommand", "--json")
+        assert p.returncode == int(ExitCode.USAGE) == 2
+        assert json.loads(p.stdout)["error"] == "usage"
+
+    def test_the_human_message_goes_to_stderr(self):
+        p = run("get", "missing", "--json")
+        assert "not found" in p.stderr
+
+
+class TestStdoutDiscipline:
+    def test_under_json_stdout_parses_whole(self):
+        """No progress line, no warning, no 'done.', the fixture emits one."""
+        p = run("get", "abc", "--json")
+        assert p.returncode == 0
+        json.loads(p.stdout)  # raises if anything else leaked in
+
+    def test_notes_go_to_stderr_not_stdout(self):
+        p = run("get", "abc", "--json")
+        assert "looking it up" in p.stderr
+        assert "looking it up" not in p.stdout
+
+    def test_compact_is_the_default(self):
+        compact = run("get", "abc", "--json").stdout
+        assert "junk" not in compact
+
+    def test_raw_is_the_escape_hatch(self):
+        raw = run("get", "abc", "--json", "--raw").stdout
+        assert "junk" in raw
+        assert len(raw) > len(run("get", "abc", "--json").stdout)
+
+    def test_default_output_stays_inside_the_context_budget(self):
+        assert estimate_tokens(run("get", "abc", "--json").stdout) < 5_000
+
+
+class TestGlobalFlagsWorkAnywhere:
+    def test_after_the_subcommand(self):
+        # An agent writes `tool get x --json`, not `tool --json get x`.
+        assert json.loads(run("get", "abc", "--json").stdout)["id"] == "abc"
+
+    def test_hoisting_preserves_argument_order(self):
+        assert hoist_globals(["get", "a", "--json", "b"]) == ["--json", "get", "a", "b"]
+
+    def test_hoisting_takes_the_value_with_a_value_flag(self):
+        assert hoist_globals(["spend", "5", "--max", "9"]) == ["--max", "9", "spend", "5"]
+
+    def test_hoisting_leaves_everything_after_a_double_dash_alone(self):
+        assert hoist_globals(["get", "--", "--json"]) == ["get", "--", "--json"]
+
+
+class TestTruncationIsNeverSilent:
+    def test_a_cut_passage_is_marked(self):
+        # The real incident: `...backup jobs at specifi` was completed to
+        # `at specifi[c intervals]` and presented as a verbatim quote.
+        assert "do not complete it" in mark_truncation("backup jobs at specifi")
+
+    def test_a_complete_passage_is_left_alone(self):
+        assert mark_truncation("A whole sentence.") == "A whole sentence."
+
+    def test_a_closing_quote_counts_as_complete(self):
+        assert mark_truncation('he said "no"') == 'he said "no"'
+
+    def test_empty_is_safe(self):
+        assert mark_truncation("") == ""
+
+    def test_marking_is_idempotent(self):
+        once = mark_truncation("cut here")
+        assert mark_truncation(once) == once
+
+    def test_elide_states_how_much_is_missing(self):
+        out = elide("word " * 100, 40)
+        assert "chars]" in out and len(out) < 100
+
+    def test_elide_leaves_short_text_untouched(self):
+        assert elide("short", 40) == "short"
+
+    def test_the_cli_marks_truncation_in_json_too(self):
+        quote = json.loads(run("get", "abc", "--json").stdout)["quote"]
+        assert "do not complete it" in quote
+
+
+class TestGuard:
+    def test_uncapped_by_default(self):
+        g = Guard.resolve()
+        g.check(1_000_000, "anything")  # no raise
+
+    def test_refuses_over_the_cap(self):
+        with pytest.raises(RefusedError):
+            Guard.resolve(flag=5, unit="EUR").check(10, "purchase")
+
+    def test_allows_under_the_cap(self):
+        Guard.resolve(flag=5, unit="EUR").check(3, "purchase")
+
+    def test_fails_closed_when_the_total_is_unknown(self):
+        """An unknown amount is not a small amount."""
+        with pytest.raises(RefusedError):
+            Guard.resolve(flag=5).check(None, "purchase")
+
+    def test_an_unknown_total_is_fine_with_no_cap(self):
+        Guard.resolve().check(None, "purchase")
+
+    def test_precedence_is_flag_over_env_over_config(self, monkeypatch):
+        monkeypatch.setenv("T_MAX", "20")
+        assert Guard.resolve(flag=5, env_var="T_MAX", config=50).limit == 5
+        assert Guard.resolve(env_var="T_MAX", config=50).limit == 20
+        assert Guard.resolve(env_var="T_MAX", config=50).source == "T_MAX"
+        monkeypatch.delenv("T_MAX")
+        assert Guard.resolve(env_var="T_MAX", config=50).limit == 50
+
+    def test_a_junk_limit_refuses_rather_than_running_uncapped(self, monkeypatch):
+        monkeypatch.setenv("T_MAX", "not-a-number")
+        with pytest.raises(RefusedError):
+            Guard.resolve(env_var="T_MAX")
+
+    def test_the_refusal_says_what_to_do(self):
+        with pytest.raises(RefusedError) as e:
+            Guard.resolve(flag=5, unit="EUR").check(10, "purchase")
+        assert e.value.remedy
+        assert e.value.code.retryable is False
+
+    def test_the_cli_refuses_with_its_own_exit_code(self):
+        p = run("spend", "10", "--max", "5", "--json")
+        assert p.returncode == int(ExitCode.REFUSED) == 6
+        assert json.loads(p.stdout)["error"] == "refused"
+
+    def test_the_cli_allows_under_the_cap(self):
+        assert run("spend", "3", "--max", "5").returncode == 0
+
+    def test_the_cli_fails_closed_on_an_unknown_total(self):
+        assert run("blind", "--max", "5").returncode == int(ExitCode.REFUSED)
+        assert run("blind").returncode == 0  # no cap, nothing to fail closed about
+
+    def test_the_env_var_caps_the_cli_too(self):
+        p = run("spend", "10", env={"FIXTURE_MAX": "5"})
+        assert p.returncode == int(ExitCode.REFUSED)
+
+
+class TestAGuardCannotBeForgotten:
+    def test_a_costly_command_that_skips_the_check_is_a_reported_bug(self):
+        """The point: this is caught by the CLI's own tests, not by review."""
+        p = run("sloppy")
+        assert p.returncode == SOFTWARE_BUG
+        assert "BUG" in p.stderr
+        assert "guard.check" in p.stderr
+
+    def test_it_is_not_reported_as_retryable(self):
+        assert run("sloppy").returncode != int(ExitCode.ERROR)
+
+
+class TestStateSurvivesParallelAgents:
+    def test_writes_land_whole_under_concurrency(self, tmp_path):
+        """Agents run in parallel; a torn read surfaces as a bogus auth failure."""
+        target = tmp_path / "token.json"
+        payloads = [{"tok": str(i) * 500} for i in range(12)]
+        errors: list[Exception] = []
+
+        def writer(p):
+            try:
+                for _ in range(25):
+                    write_atomic(target, json.dumps(p))
+                    assert read_json(target) is not None  # never half a file
+            except Exception as exc:  # pragma: no cover - only on failure
+                errors.append(exc)
+
+        threads = [threading.Thread(target=writer, args=(p,)) for p in payloads]
+        [t.start() for t in threads]
+        [t.join() for t in threads]
+        assert not errors
+        assert read_json(target) in payloads
+
+    def test_permissions_are_owner_only(self, tmp_path):
+        target = tmp_path / "secret"
+        write_atomic(target, "shh")
+        assert target.stat().st_mode & 0o777 == 0o600
+
+    def test_a_corrupt_cache_reads_as_absent_rather_than_raising(self, tmp_path):
+        bad = tmp_path / "cache.json"
+        bad.write_text("{not json")
+        assert read_json(bad, default={"fallback": True}) == {"fallback": True}
+
+    def test_no_temp_files_are_left_behind(self, tmp_path):
+        write_atomic(tmp_path / "x", "data")
+        assert [p.name for p in tmp_path.iterdir()] == ["x"]
+
+    def test_the_state_directory_is_relocatable(self, tmp_path, monkeypatch):
+        """Without this, a test run writes to the developer's real config."""
+        monkeypatch.setenv("DEMO_CONFIG_DIR", str(tmp_path / "elsewhere"))
+        assert state_dir("demo", "DEMO_CONFIG_DIR") == tmp_path / "elsewhere"
+
+
+class TestHelpIsTheContract:
+    def test_help_carries_the_exit_codes(self):
+        out = run("--help", env={"COLUMNS": "100"}).stdout
+        assert "exit codes" in out
+        for code in ExitCode:
+            assert f"{int(code)}  {code.kind}" in out
+
+    def test_help_survives_square_brackets_in_the_notes(self):
+        """An unescaped `[/]` raises MarkupError and takes --help down with it."""
+        p = run("--help", env={"COLUMNS": "100"})
+        assert p.returncode == 0
+        assert "[... truncated]" in p.stdout
+
+    def test_no_arguments_prints_help_rather_than_nothing(self):
+        assert "Usage" in run().stdout
+
+
+class TestOutputHelpers:
+    def test_estimate_tokens_is_roughly_four_chars_each(self):
+        assert estimate_tokens("x" * 400) == 100
+
+    def test_output_defaults_to_human_mode(self):
+        assert Output().as_json is False

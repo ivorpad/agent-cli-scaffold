@@ -1,0 +1,200 @@
+"""The Typer app factory: one place where every exit is decided.
+
+A CLI built by hand ends up with the exit-code table written twice, once as
+constants, once as prose in the help text, and they drift. Here `--help` is
+generated from `exits.ExitCode`, so adding a code updates the documentation by
+construction.
+
+Typer vendors click as `typer._click` since 0.19; older versions use the real
+package. Both are handled below rather than pinned around.
+"""
+
+from __future__ import annotations
+
+import functools
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Callable, Sequence
+
+import typer
+from rich.markup import escape
+
+from . import exits
+from .errors import AgentisError, AuthError, NotFoundError, UpstreamError
+from .errors import UsageError as AgentisUsageError
+from .exits import INTERRUPTED, SOFTWARE_BUG, ExitCode
+from .guard import Guard, GuardNotConsulted
+from .output import Output
+from .state import state_dir
+
+try:  # typer >= 0.19 vendors its parser
+    from typer._click.exceptions import ClickException, UsageError
+except ImportError:  # pragma: no cover - older typer depends on click proper
+    from click.exceptions import ClickException, UsageError  # type: ignore[no-redef]
+
+
+#: Flags that mean the same thing everywhere, so they are accepted everywhere.
+GLOBAL_FLAGS = ("--json", "--raw")
+GLOBAL_VALUE_FLAGS = ("--max",)
+
+
+@dataclass
+class Session:
+    """What every command needs and no command should construct itself."""
+
+    out: Output
+    guard: Guard
+    state: Path
+
+    @staticmethod
+    def get(ctx: typer.Context) -> Session:
+        return ctx.obj
+
+
+def costly(func: Callable) -> Callable:
+    """Mark a command as capable of spending or destroying something.
+
+    The guard then becomes non-optional: if the command returns without having
+    consulted it, that raises. A limit you forgot to check is worse than no
+    limit, because the operator believes they have one.
+    """
+    @functools.wraps(func)
+    def wrapper(ctx: typer.Context, *args: Any, **kwargs: Any):
+        result = func(ctx, *args, **kwargs)
+        session = ctx.obj
+        if session is not None and not session.guard.consulted:
+            raise GuardNotConsulted(
+                f"{func.__name__} is marked @costly but never called "
+                f"guard.check(); it could act without a limit"
+            )
+        return result
+
+    wrapper.__agentis_costly__ = True  # type: ignore[attr-defined]
+    return wrapper
+
+
+def hoist_globals(argv: Sequence[str]) -> list[str]:
+    """Let global flags appear after the subcommand.
+
+    An agent writes `tool ask "q" --json`, not `tool --json ask "q"`, and being
+    told that is a usage error teaches it nothing useful. mercadona accepts them
+    anywhere on the line; so does this.
+    """
+    argv = list(argv)
+    front: list[str] = []
+    rest: list[str] = []
+    i = 0
+    while i < len(argv):
+        arg = argv[i]
+        if arg == "--":  # everything after is positional; leave it alone
+            rest.extend(argv[i:])
+            break
+        if arg in GLOBAL_FLAGS:
+            front.append(arg)
+        elif arg in GLOBAL_VALUE_FLAGS and i + 1 < len(argv):
+            front.extend([arg, argv[i + 1]])
+            i += 1
+        elif any(arg.startswith(f"{f}=") for f in GLOBAL_VALUE_FLAGS):
+            front.append(arg)
+        else:
+            rest.append(arg)
+        i += 1
+    return front + rest
+
+
+def build(
+    name: str,
+    *,
+    help: str,
+    notes: str,
+    unit: str = "",
+    env_prefix: str | None = None,
+) -> typer.Typer:
+    """A Typer app already wired to the agent contract.
+
+    `notes` is the tool-specific part of `--help`: what the verbs are and what an
+    agent should know. The exit-code table is appended automatically.
+    """
+    env_prefix = env_prefix or name.upper().replace("-", "_")
+    epilog = f"{notes.rstrip()}\n\n{exits.help_table()}"
+
+    app = typer.Typer(
+        name=name,
+        help=help,
+        # Escaped, because rich reads `[/]` as a closing tag and raises
+        # MarkupError, which would take down --help itself.
+        epilog=escape(epilog),
+        rich_markup_mode="rich",
+        no_args_is_help=True,
+        add_completion=False,
+        context_settings={"help_option_names": ["-h", "--help"]},
+    )
+
+    @app.callback()
+    def _root(
+        ctx: typer.Context,
+        as_json: bool = typer.Option(
+            False, "--json", help="machine-readable output; stdout is then only JSON"
+        ),
+        raw: bool = typer.Option(
+            False, "--raw", help="with --json: the untrimmed upstream record (large)"
+        ),
+        max_: float | None = typer.Option(
+            None,
+            "--max",
+            help=f"refuse any operation over this{' (' + unit + ')' if unit else ''}",
+        ),
+    ) -> None:
+        ctx.obj = Session(
+            out=Output(as_json=as_json, raw=raw),
+            guard=Guard.resolve(flag=max_, env_var=f"{env_prefix}_MAX", unit=unit),
+            state=state_dir(name, f"{env_prefix}_CONFIG_DIR"),
+        )
+
+    return app
+
+
+def run(app: typer.Typer, argv: Sequence[str] | None = None) -> int:
+    """Execute, and turn every way it can end into an exit code.
+
+    `standalone_mode=False` is what makes this possible: click would otherwise
+    print usage errors and call sys.exit itself, so `--json` callers would get
+    prose on stdout for the one failure they are most likely to cause.
+    """
+    argv = hoist_globals(sys.argv[1:] if argv is None else argv)
+    out = Output(as_json="--json" in argv, raw="--raw" in argv)
+    try:
+        app(args=argv, standalone_mode=False)
+        return ExitCode.OK
+    except GuardNotConsulted as exc:
+        # Not the caller's fault and not retryable: the tool shipped a costly
+        # command that can act without consulting its limit. Say so loudly.
+        out.err.print(f"[bold red]BUG in {app.info.name}:[/] {exc}")
+        out.err.print("[dim]-> call guard.check(...) in that command, or drop @costly[/]")
+        return SOFTWARE_BUG
+    except AgentisError as exc:
+        return int(out.fail(exc))
+    except UsageError as exc:
+        return int(out.fail(AgentisUsageError(exc.format_message())))
+    except typer.Exit as exc:
+        return int(exc.exit_code)
+    except typer.Abort:
+        return INTERRUPTED
+    except KeyboardInterrupt:
+        return INTERRUPTED
+    except ClickException as exc:
+        return int(out.fail(UpstreamError(exc.format_message())))
+    except FileNotFoundError as exc:
+        return int(out.fail(NotFoundError(str(exc))))
+    except PermissionError as exc:
+        return int(out.fail(AuthError(str(exc))))
+
+
+def main_for(app: typer.Typer) -> Callable[[], None]:
+    """Build a `[project.scripts]` entry point for this app."""
+
+    def main() -> None:
+        raise SystemExit(run(app))
+
+    return main

@@ -1,0 +1,199 @@
+# Building a CLI an agent can drive
+
+Every rule here was paid for. The parenthetical names the tool that paid, and
+the marker says whether you get it for free:
+
+**[agentis]** the library already does this, and a test asserts it.
+**[yours]** only you can do it. `agentis check` will ask, and will not pretend
+to have verified it.
+
+Prior art: **orly** (O'Reilly Answers, Python), **mercadona-cli** (Go, the most
+evolved), **sxr** (session search), **konpy**, **xcodebuildmcp-cli**.
+
+---
+
+## 0. Is a CLI the right shape?
+
+Yes, if an agent will call it more than once, or if the alternative is scraping.
+A CLI costs less context than an MCP server, because the agent loads `--help`
+when it needs it instead of carrying a schema in every prompt. And it beats
+WebFetch on anything behind a login.
+
+No, if it wraps a single HTTP call the agent could make itself.
+
+## 1. Derive the API
+
+If you are reversing a web app, this is where the time goes.
+
+**Patch the page, do not capture packets. [yours]** Network-capture tooling
+returned only analytics beacons and missed every real call (orly). Patching
+`fetch`/`XHR`/`EventSource`/`WebSocket` in-page worked on the first try and
+gives request bodies and headers together. HAR export is the other reliable
+route, and is what mercadona ships as its auth path. See
+`references/derivation.md` for the snippet.
+
+**Bisect the credentials, never assume. [yours]** orly assumed
+`groot_sessionid` was the session cookie. It is not used at all: alone it 401s,
+and dropping it entirely still returns 200. The real pair was `orm-jwt` plus
+`orm-rt`. Find the minimal authenticating set by elimination before you design
+anything around it.
+
+**Probe the lifecycle first. [yours]** Does it stream or poll? Does a
+freshly-created resource 404 for a second? orly got both wrong: it built for
+streaming that did not exist, then crashed on a two-second 404 window after
+POST.
+
+## 2. Auth that survives someone else's machine
+
+**Portable path first. [yours, template shows the shape]** A pasted header or a
+HAR import works on every OS and browser. `--chrome` cookie decryption is macOS
+plus Chrome only, and needed a `--paste` fallback anyway (orly). Build the
+portable path first and add the convenience path second.
+
+**Never handle the secret yourself. [yours]** Extraction belongs inside the CLI
+at runtime. When a permission classifier blocked the assistant from reading the
+cookie database (orly) that was correct, and it produced a better design. An
+assistant that pipes a cookie through its own transcript has leaked it.
+
+**Validate before saving. [yours]** A credential that saves but does not work
+fails later, somewhere less obvious. Check the parts are present, then make one
+live call.
+
+**Assume everything rotates. [yours, `api.py` has the hook]** App ids, search
+keys, filter strings, tokens. Ship a last-known-good value, detect the stale
+signal (401/403/404/DNS), re-discover from the live app, cache, retry once.
+Retrying more than once turns an outage into a rate-limit ban. orly hardcoded a
+retrieval filter and still carries the caveat.
+
+**Persist re-issued state atomically. [agentis]** `write_atomic` is mkstemp plus
+`os.replace`. Every invocation rewrites the session file, agents run in
+parallel, and a torn read surfaces as a bogus auth failure rather than as a file
+bug.
+
+## 3. The contract
+
+**Typed exit codes. [agentis]** `0` ok, `1` retryable, `2` usage, `3`
+not-found, `4` auth, `5` timeout, `6` refused. An agent branches on these
+instead of parsing prose. orly shipped with 0/1/2 and a caller could not tell
+"retry" from "never going to work".
+
+The table in `--help` is generated from the enum. Do not write a second copy in
+your notes: that is the drift this exists to prevent.
+
+**Errors carry a remedy. [agentis]** Under `--json` a failure is
+`{"error", "message", "exit_code", "retryable", "remedy"}` on stdout. A caller
+that reads `retryable` never has to interpret an error string.
+
+**Under `--json`, stdout is only ever JSON. [agentis]** Progress and warnings go
+to stderr. Prose on stdout breaks the thing parsing it.
+
+**Compact by default, `--raw` for everything. [agentis + your `compact()`]**
+orly's `--json` was about 14.5k tokens per call, two thirds of it chapter HTML
+nobody reads. Trimmed it was 2.4k. Over roughly 5k tokens per invocation is a
+defect, not a preference.
+
+**Never emit a silently truncated value. [agentis]** An agent handed
+`...backup jobs at specifi` completed it to `at specifi[c intervals]` and
+presented it as a verbatim quote. `mark_truncation` and `elide` say what was
+cut and how much.
+
+**Global flags work anywhere. [agentis]** An agent writes `tool get x --json`,
+not `tool --json get x`. Being told that is a usage error teaches it nothing.
+
+**Make retries safe. [yours]** If an operation is expensive and not idempotent,
+offer `--reuse` that returns the existing result. Normalise the dedupe key
+shallowly: case, whitespace, trailing punctuation, nothing cleverer. orly's
+first attempt required an exact match and silently never fired, because the
+stored copy lacked a `?`.
+
+**Print the identifier before the slow part. [yours]** `<id> created` on stderr
+the moment the work exists makes a timeout recoverable instead of lost.
+
+**Cap the blast radius. [agentis]** Anything that spends, sends, deletes, or
+hits a metered API needs a ceiling by flag, env and config, refusing with a
+non-zero exit (mercadona). Two properties matter more than the arithmetic: it
+fails closed when the total cannot be read, because an unknown amount is not a
+small amount; and a command marked `@costly` that returns without consulting it
+raises, so the check cannot be quietly forgotten.
+
+## 4. Discovery, the part that is not solved
+
+**Ship the skill in the same repo, symlinked into `~/.claude/skills`. [yours]**
+It then versions with the tool it describes.
+
+**Rules live in `--help`, not the skill. [agentis]** A skill file drifts from
+the code; `--help` cannot. The skill body's only job is getting the agent to
+exec once. orly's went from 110 lines to 25 and got better.
+
+**Auto-triggering is a coin flip. Design for explicit invocation. [yours]**
+Measured: a prompt naming "O'Reilly" fired the skill and the CLI was used. The
+same task worded "what do the books say" fired nothing, ran zero shell commands,
+and quoted a book off a Goodreads quotes page. The trigger phrase was already in
+the description. Never report discovery as solved.
+
+**Put next-step hints in the output. [yours]** One line where the agent meets
+it, such as `N of these carry the verbatim passage. To get them: orly show <id>
+--expand`, is what carried a weak model through. A man page nobody reads cannot.
+
+**Write real Recipes in the README. [yours]** Agents lift them verbatim, so keep
+them working. mercadona's are the model.
+
+## 5. Validate with the dumb-subagent test
+
+Do this before calling anything done. It is the only step that reliably finds
+what you missed.
+
+1. Give a **weak model** a **vague prompt** that **does not name the tool**.
+2. Demand back: the answer, the *verbatim* list of every shell command it ran,
+   and what confused it.
+3. **Verify its output against the real tool.** It will report "no failures,
+   nothing confusing" while having fabricated a quote.
+4. Fix what it hit, not what you assumed. Repeat.
+
+One round on orly found: the tool was never discovered at all (19 tool calls of
+WebSearch and 403s instead), questions ran serially at 20 seconds each, and a
+truncated quote was silently completed and presented as verbatim.
+
+## 6. Package and ship
+
+`src/` layout, `pyproject.toml` with a `[project.scripts]` entry point,
+`uv tool install --editable .`. Split modules along the seams already in the
+file, which are transport, credentials, presentation and dispatch, not along a
+layer diagram drawn in advance. Four subcommands belong in one `commands.py`.
+
+Repos go in `~/Developer`. Never `git init` in `$HOME`.
+
+Scan the **staged diff**, not the working tree, against live secret values
+before every commit.
+
+One packaging trap, hit while building this: `uv sync` run before the package
+directory has any files caches an empty wheel. It installs cleanly and then
+fails at import. Re-run with `--reinstall-package <name>`.
+
+---
+
+## Checklist
+
+`agentis check <path>` runs the first fourteen and exits non-zero while any
+fail. The last seven cannot be checked by reading source, so it lists them as
+unverified rather than counting them as passes.
+
+- [ ] Skill shipped in-repo and symlinked; body thin, rules in `--help`
+- [ ] Exit codes typed and documented in `--help`
+- [ ] `--json` puts only JSON on stdout, errors included
+- [ ] Compact default with a `--raw` escape hatch
+- [ ] No value can be emitted silently truncated
+- [ ] State written atomically, `0600`
+- [ ] Blast-radius cap present, or side-effect freedom declared deliberately
+- [ ] Portable auth path exists and is documented
+- [ ] Secrets never taken as flags
+- [ ] Captured parameters have a rotation path
+- [ ] README has real, runnable Recipes
+- [ ] Tests exist, and every one is a bug that actually happened
+- [ ] Minimal credential set found by bisection, not assumption
+- [ ] Lifecycle probed: streaming vs polling, and the post-create 404 window
+- [ ] Identifier printed before any slow operation
+- [ ] Expensive non-idempotent operations have a safe-retry path
+- [ ] Default output measured, under about 5k tokens
+- [ ] Dumb-subagent test run, findings fixed, output independently verified
+- [ ] Staged diff scanned for secrets
