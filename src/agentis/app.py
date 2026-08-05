@@ -149,7 +149,11 @@ def build(
         ctx.obj = Session(
             out=Output(as_json=as_json, raw=raw),
             guard=Guard.resolve(flag=max_, env_var=f"{env_prefix}_MAX", unit=unit),
-            state=state_dir(name, f"{env_prefix}_CONFIG_DIR"),
+            # Not created here: a tool that never writes should not leave a
+            # directory in someone's home just for running --version.
+            # write_atomic makes the parents when there is finally something
+            # to put in it.
+            state=state_dir(name, f"{env_prefix}_CONFIG_DIR", create=False),
         )
 
     return app
@@ -163,7 +167,11 @@ def run(app: typer.Typer, argv: Sequence[str] | None = None) -> int:
     prose on stdout for the one failure they are most likely to cause.
     """
     argv = hoist_globals(sys.argv[1:] if argv is None else argv)
-    out = Output(as_json="--json" in argv, raw="--raw" in argv)
+    # Only flags before `--` are ours. After it they are the caller's data, and
+    # treating `tool get -- --json` as a request for JSON would corrupt the one
+    # output an error handler has to get right.
+    flags = argv[: argv.index("--")] if "--" in argv else argv
+    out = Output(as_json="--json" in flags, raw="--raw" in flags)
     try:
         app(args=argv, standalone_mode=False)
         return ExitCode.OK

@@ -140,6 +140,20 @@ class TestGlobalFlagsWorkAnywhere:
     def test_hoisting_leaves_everything_after_a_double_dash_alone(self):
         assert hoist_globals(["get", "--", "--json"]) == ["get", "--", "--json"]
 
+    def test_a_flag_after_a_double_dash_is_data_not_a_flag(self):
+        """`tool get -- --json` asks for a record called --json, not for JSON."""
+        p = run("get", "--", "--json")
+        assert "error" not in p.stdout or not p.stdout.strip().startswith("{")
+
+
+class TestItLeavesNoLitter:
+    def test_running_a_command_does_not_create_a_state_directory(self, tmp_path):
+        """Nothing should appear in someone's home until there is state to keep."""
+        home = tmp_path / "cfg"
+        p = run("get", "abc", "--json", env={"FIXTURE_CONFIG_DIR": str(home)})
+        assert p.returncode == 0
+        assert not home.exists()
+
 
 class TestTruncationIsNeverSilent:
     def test_a_cut_passage_is_marked(self):
