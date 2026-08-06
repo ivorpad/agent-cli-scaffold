@@ -77,6 +77,34 @@ class TestItSaysWhetherTheRestIsReachable:
         assert "remarks_recoverable" not in out
 
 
+class TestEveryCutCarriesAnInstruction:
+    """A fact was not enough.
+
+    Telling four agents the value was cut and unreachable made all of them stop
+    hunting, and then three of three wrote the missing words from memory, faster
+    than the run with no such field. So the note has to say what to do.
+    """
+
+    def _note(self, payload_value, source_value):
+        return annotate_cuts({"r": payload_value}, {"r": source_value})["r_note"]
+
+    def test_an_unreachable_cut_says_to_say_it_is_missing(self):
+        cut = elide("word " * 80, 40)
+        note = self._note(cut, cut)
+        assert "not available" in note and "Do not complete it" in note
+
+    def test_a_reachable_cut_names_the_flag_that_reaches_it(self):
+        note = self._note(elide("word " * 80, 40), "word " * 80)
+        assert "--raw" in note
+
+    def test_an_unknown_cut_does_not_claim_either_way(self):
+        note = annotate_cuts({"r": elide("word " * 80, 40)}, {})["r_note"]
+        assert "unknown" in note and "Do not complete it" in note
+
+    def test_a_whole_value_gets_no_note(self):
+        assert "r_note" not in annotate_cuts({"r": "Horario General"}, {"r": "Horario General"})
+
+
 class TestTheRealCliCarriesThem:
     """Through a subprocess, because this is a claim about what a caller reads."""
 

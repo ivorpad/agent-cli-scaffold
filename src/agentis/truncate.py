@@ -17,10 +17,31 @@ _CLOSERS = "\"')]»”"
 
 TRUNCATION_MARK = "[... truncated mid-sentence; do not complete it]"
 
-
 #: What `elide` leaves behind. Anchored: a value is cut at its end, not in the
 #: middle, and matching mid-string would flag a quotation of a cut value.
 _ELIDED = re.compile(r"…\[\+\d+ chars\]$")
+
+#: Stating the fact was not enough, and the difference is the whole reason
+#: these strings exist. Three builds, same question, same weak model, four
+#: agents each, every call logged by the tool:
+#:
+#:   mark only `…[+255 chars]`   19,22,22,32 calls   2/4 invented   0/4 said so
+#:   + _truncated/_recoverable    6, 6, 4,11 calls   3/4 invented   1/4 said so
+#:   + this note                  5, 4, 6, 4 calls   0/4 invented   4/4 said so
+#:
+#: The middle row is the instructive one. Telling an agent a value is cut and
+#: unreachable stopped it hunting, which is what the fields were for, and then
+#: it wrote the missing words from memory *sooner* than the agents that had no
+#: fields at all: the pointless search had been the only thing delaying the
+#: invention. A state leaves the agent to choose what to do with it. An
+#: instruction does not. So every note ends in one.
+_NOTES = {
+    True: "cut here; re-read with --raw for the rest, and do not complete it yourself",
+    False: "cut here; the rest is not available from this tool, and cannot be recovered. "
+    "Say it is missing. Do not complete it, even if the continuation seems obvious",
+    None: "cut here; whether the rest is reachable is unknown. "
+    "Say it is missing. Do not complete it",
+}
 
 
 def is_cut(value: Any) -> bool:
@@ -74,9 +95,12 @@ def annotate_cuts(payload: Any, source: Any) -> Any:
             continue
         out[f"{key}_truncated"] = True
         original = src.get(key)
+        reachable: bool | None = None
         if isinstance(original, str):
             # Whole upstream, so --raw reaches it. Cut upstream too, so nothing does.
-            out[f"{key}_recoverable"] = not is_cut(original)
+            reachable = not is_cut(original)
+            out[f"{key}_recoverable"] = reachable
+        out[f"{key}_note"] = _NOTES[reachable]
     return out
 
 
@@ -85,6 +109,12 @@ def mark_truncation(quote: str) -> str:
 
     Leaves already-complete passages untouched, a marker on every quote would
     be noise, and noise gets ignored.
+
+    This infers a cut from the last character, so it is the right tool only
+    when somebody *else* did the cutting and that character is the only
+    evidence available. When you did the cutting, call `trim`, which knows
+    instead of guessing. Wrapping your own `elide` in this is always wrong,
+    see `trim` for what it costs.
     """
     q = quote.rstrip()
     if not q:
