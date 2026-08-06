@@ -97,8 +97,37 @@ defect, not a preference.
 presented it as a verbatim quote. `mark_truncation` and `elide` say what was
 cut and how much.
 
+**Say whether the rest can be fetched, and say it out of band. [agentis]** A
+marker is necessary and nowhere near sufficient. Four weak agents were asked a
+question answerable only from the cut-off part of a field reading `at the
+operator's…[+255 chars]`. Against a two-to-three call baseline they spent 19,
+22, 22 and 32 calls, 45 of the 95 being `--raw` in one arrangement or another,
+because `[+255 chars]` promises the rest exists and `--raw` is documented as the
+untrimmed upstream record. When the cut came from upstream, `--raw` returns the
+identical value and nothing distinguishes "we trimmed this, ask for raw" from
+"the source capped it, nothing will help". So carry the fact as a sibling field
+the caller cannot lose — `"remarks_truncated": true`, `"remarks_recoverable":
+false` — and not only as `…[+N chars]` inside the string, which is dropped the
+moment an agent quotes a phrase out of the middle of that string.
+
+Of those four, two still fabricated. After 22 and 32 failed retrievals they
+answered `at the operator's request`, and `request` is genuinely the next word,
+so both were right and no review of either output could ever show the word was
+invented. The other two answered a different question than the one asked —
+*when* bunkering was deferred rather than *why* — without saying the field was
+cut. None of the four told the caller anything was missing. So marking the cut
+bought a coin flip on invention and no disclosure at all, and `agentis check`
+cannot tell any of these apart, because all it can see is that a marker exists.
+
 **Global flags work anywhere. [agentis]** An agent writes `tool get x --json`,
 not `tool --json get x`. Being told that is a usage error teaches it nothing.
+
+**Do not name a spend cap something that reads as a page size. [agentis]** Two
+of those four, hunting for the rest of a truncated value, ran `--max 999999`.
+In agentis `--max` refuses any operation costing more than that, so an agent
+that believes it is lifting a result limit is lifting a blast-radius ceiling
+instead, and the one flag standing between it and a large bill is the flag it
+reaches for first when it wants more data. Call it `--max-cost` or `--budget`.
 
 **Make retries safe. [yours]** If an operation is expensive and not idempotent,
 offer `--reuse` that returns the existing result. Normalise the dedupe key
