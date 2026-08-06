@@ -173,7 +173,16 @@ truncates silently. `pytest` was green and its report said so. It never ran
 `agentis check`, though the instruction to is in `--help` and printed after
 scaffolding.
 
-Two lessons worth more than the fix:
+A parallel implementation of this same playbook, tested against the Hacker News
+API, found a third thing worth repeating. Its scaffold told you to delete
+`guard.py` for a tool with no external effects, and `commands.py` imported it
+unconditionally, so **following the documented instruction broke the package and
+took the whole test suite down with it.** Test the path your own docs tell people
+to take. agentis imports the guard rather than vendoring it, so there is nothing
+to delete, and a test asserts that removing the costly command leaves a
+scaffolded project green.
+
+Three lessons worth more than the fixes:
 
 **A test that names your functions is a test an adapter will delete.** The
 tempting move when a rename breaks a test is to remove the test, and a model
@@ -183,6 +192,9 @@ symbol, and it survives the rename.
 **Telling an agent to run the checker does not make it run the checker.** Put
 the check inside something it already runs. `pytest` gets run; a separate
 command in a note does not.
+
+**Test the path your own instructions describe.** Every "delete this if you
+don't need it" is a code path, and nobody runs it before shipping the advice.
 
 ## 6. Package and ship
 
@@ -204,9 +216,9 @@ fails at import. Re-run with `--reinstall-package <name>`.
 
 ## Checklist
 
-`agentis check <path>` runs the first fourteen and exits non-zero while any
-fail. The last seven cannot be checked by reading source, so it lists them as
-unverified rather than counting them as passes.
+`agentis check <path>` verifies fourteen of these by reading the project, and
+exits non-zero while any fail. The remaining nine cannot be established from
+source, so it lists them as unverified rather than counting them as passes.
 
 - [ ] Skill shipped in-repo and symlinked; body thin, rules in `--help`
 - [ ] Exit codes typed and documented in `--help`
@@ -221,9 +233,11 @@ unverified rather than counting them as passes.
 - [ ] README has real, runnable Recipes
 - [ ] Tests exist, and every one is a bug that actually happened
 - [ ] Minimal credential set found by bisection, not assumption
+- [ ] Credentials validated at save time, and never echoed
 - [ ] Lifecycle probed: streaming vs polling, and the post-create 404 window
 - [ ] Identifier printed before any slow operation
 - [ ] Expensive non-idempotent operations have a safe-retry path
 - [ ] Default output measured, under about 5k tokens
+- [ ] Contract tests actually pass, not merely exist
 - [ ] Dumb-subagent test run, findings fixed, output independently verified
 - [ ] Staged diff scanned for secrets

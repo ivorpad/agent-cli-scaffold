@@ -76,6 +76,58 @@ class TestTheScaffoldStartsFromAPassingChecklist:
         assert all(r["ok"] is False for r in manual)
 
 
+class TestFollowingTheInstructionsLeavesItWorking:
+    """The scaffold tells you to remove the costly command for a read-only tool.
+
+    A parallel argparse implementation of this same playbook shipped that
+    instruction alongside a `guard.py` that `commands.py` imported
+    unconditionally: following the documented advice broke the package and took
+    its whole suite down. Here the guard is imported from agentis rather than
+    vendored into the project, so there is nothing to delete and nothing to
+    break. This test is what keeps that true.
+    """
+
+    def test_removing_the_costly_command_keeps_the_project_green(self, tmp_path):
+        dest = tmp_path / "out"
+        subprocess.run(
+            [sys.executable, "-m", "agentis", "new", "readonly",
+             "-d", "Read only.", "--dest", str(dest), "--json"],
+            capture_output=True, text=True, cwd=ROOT, check=True,
+        )
+        project = dest / "readonly"
+        cli = project / "src" / "readonly" / "cli.py"
+        kept, skip = [], False
+        for line in cli.read_text().splitlines(keepends=True):
+            if "@agentis.costly" in line:
+                skip = True
+                kept.pop()  # the @app.command() above it
+                continue
+            if skip and line.startswith("main ="):
+                skip = False
+            if not skip:
+                kept.append(line)
+        cli.write_text("".join(kept))
+        (project / "NO_EXTERNAL_EFFECTS").write_text("Read-only.\n")
+
+        # The module still imports, and the checklist still passes.
+        compile(cli.read_text(), str(cli), "exec")
+        failed = [r for r in run_checks(project) if not r["ok"] and not r["manual"]]
+        assert not failed, [r["name"] for r in failed]
+
+    def test_removing_it_without_declaring_why_is_caught(self, tmp_path):
+        dest = tmp_path / "out"
+        subprocess.run(
+            [sys.executable, "-m", "agentis", "new", "sloppy",
+             "-d", "Read only.", "--dest", str(dest), "--json"],
+            capture_output=True, text=True, cwd=ROOT, check=True,
+        )
+        project = dest / "sloppy"
+        cli = project / "src" / "sloppy" / "cli.py"
+        cli.write_text(cli.read_text().replace("@agentis.costly\n", ""))
+        names = [r["name"] for r in run_checks(project) if not r["ok"] and not r["manual"]]
+        assert "blast-radius-capped" in names
+
+
 class TestTheScaffolderRefusesBadInput:
     def test_a_name_that_is_not_importable(self, tmp_path):
         p = subprocess.run(

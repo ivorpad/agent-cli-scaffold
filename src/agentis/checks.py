@@ -191,6 +191,8 @@ CHECKS: list[Check] = [
     Check("tests-exist", "every test should be a bug that actually happened", fn=_tests_exist),
     # Below here nothing can be proven by reading the source.
     Check("credentials-bisected", "assuming which cookie is the session is how orly got it wrong", manual=True),
+    Check("credentials-validated-at-save", "a credential that saves but does not work fails somewhere less obvious", manual=True),
+    Check("contract-tests-pass", "tests existing and tests passing are different facts", manual=True),
     Check("lifecycle-probed", "streaming vs polling, and whether a new resource 404s briefly", manual=True),
     Check("id-printed-before-slow-part", "makes a timeout recoverable instead of lost", manual=True),
     Check("safe-retry-path", "expensive non-idempotent work needs --reuse", manual=True),
