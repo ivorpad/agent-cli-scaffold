@@ -152,6 +152,12 @@ def _render(src: Path, dst: Path, name: str, description: str, triggers: str) ->
         # `src/__pkg__` in pyproject.toml built an empty wheel that installed
         # cleanly and then failed at import. Caught by scaffolding for real.
         "__pkg__": name,
+        # Environment variables. `build()` derives its prefix with
+        # `name.upper().replace("-", "_")`, and the template had no token for
+        # that, so every generated README documented `checkit_MAX_COST` while
+        # the code read `CHECKIT_MAX_COST`. Following the instructions set
+        # nothing and reported nothing.
+        "__PKG_UPPER__": name.upper().replace("-", "_"),
         "__DESC__": description,
         "__TRIGGERS__": triggers or f"{name}, run {name}",
         "__AGENTIS_PATH__": str(REPO_ROOT),

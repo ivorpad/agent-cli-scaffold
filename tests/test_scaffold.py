@@ -7,6 +7,7 @@ cleanly, and only failed at import. These tests are that bug, pinned.
 
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -16,7 +17,15 @@ import pytest
 from agentis.checks import run_checks
 
 ROOT = Path(__file__).resolve().parents[1]
-TOKENS = ("__PKG__", "__pkg__", "__DESC__", "__TRIGGERS__", "__AGENTIS_PATH__")
+TOKENS = (
+    "__PKG__",
+    "__pkg__",
+    # Not caught by the `__PKG__` entry: `__PKG__` is not a substring of this.
+    "__PKG_UPPER__",
+    "__DESC__",
+    "__TRIGGERS__",
+    "__AGENTIS_PATH__",
+)
 
 
 @pytest.fixture(scope="module")
@@ -62,6 +71,20 @@ class TestTheScaffoldIsComplete:
     def test_the_entry_point_matches_the_package(self, project):
         body = (project / "pyproject.toml").read_text()
         assert 'widget = "widget.cli:main"' in body
+
+
+    def test_documented_env_vars_are_the_ones_the_code_reads(self, project):
+        """`build()` upper-cases its prefix; the template had no token for that.
+
+        So every generated README said `widget_MAX_COST` while the CLI read
+        `WIDGET_MAX_COST`. Exporting what the docs said set nothing, silently,
+        and a spend cap that silently does nothing is the worst kind. Both
+        halves are checked here because either alone would have passed.
+        """
+        docs = (project / "README.md").read_text()
+        named = set(re.findall(r"\b([A-Za-z][\w]*_(?:TOKEN|CONFIG_DIR|MAX_COST))\b", docs))
+        assert named, "the README documents no environment variables at all"
+        assert all(n.startswith("WIDGET_") for n in named), sorted(named)
 
 
 class TestTheScaffoldStartsFromAPassingChecklist:

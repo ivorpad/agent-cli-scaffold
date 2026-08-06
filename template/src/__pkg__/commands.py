@@ -60,7 +60,7 @@ def auth(session, *, paste: bool, status: bool) -> None:
         session.out.note(
             "Copy the Cookie (or Authorization) header from DevTools, then:\n"
             "  __PKG__ auth --paste < header.txt\n"
-            "Or set __PKG___TOKEN in the environment for a one-off run."
+            "Or set __PKG_UPPER___TOKEN in the environment for a one-off run."
         )
         return
 

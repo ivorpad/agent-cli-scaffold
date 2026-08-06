@@ -18,11 +18,11 @@ __PKG__ auth --paste < header.txt   # a Cookie/Authorization header from DevTool
 __PKG__ auth --status               # confirm it actually works
 ```
 
-`__PKG___TOKEN` in the environment also works for a one-off run. Secrets are
+`__PKG_UPPER___TOKEN` in the environment also works for a one-off run. Secrets are
 read from stdin, a file, or the environment, never passed as a flag, where
 they would land in shell history and in an agent's transcript.
 
-Config lives in `~/.__PKG__/` (`__PKG___CONFIG_DIR` relocates it). `config.toml`
+Config lives in `~/.__PKG__/` (`__PKG_UPPER___CONFIG_DIR` relocates it). `config.toml`
 is yours and is `0600`; everything else there is a disposable cache.
 
 ## Recipes
@@ -55,7 +55,7 @@ __PKG__ get a >a.json & __PKG__ get b >b.json & wait
 
 ```bash
 __PKG__ submit 1234 --yes --max-cost 50   # refuses over 50, exit 6
-export __PKG___MAX_COST=50                # or cap every command
+export __PKG_UPPER___MAX_COST=50                # or cap every command
 ```
 
 ## For agents
