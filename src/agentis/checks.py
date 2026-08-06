@@ -12,7 +12,11 @@ silently truncated quote.
 
 from __future__ import annotations
 
+import ast
 import re
+import shutil
+import subprocess
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -166,6 +170,133 @@ def _readme_recipes(root: Path) -> tuple[bool, str]:
     return True, "Recipes section present"
 
 
+def _script_entry(root: Path) -> tuple[str, str, str] | None:
+    """(command, module, function) from [project.scripts], or None."""
+    pyproject = root / "pyproject.toml"
+    if not pyproject.exists():
+        return None
+    try:
+        import tomllib
+    except ModuleNotFoundError:  # < 3.11
+        return None
+    data = tomllib.loads(pyproject.read_text())
+    scripts = (data.get("project") or {}).get("scripts") or {}
+    for command, target in scripts.items():
+        module, _, function = str(target).partition(":")
+        return command, module, function or "main"
+    return None
+
+
+def _wheel_package_dirs(root: Path) -> list[str]:
+    try:
+        import tomllib
+    except ModuleNotFoundError:
+        return []
+    data = tomllib.loads((root / "pyproject.toml").read_text())
+    wheel = (
+        (data.get("tool") or {}).get("hatch", {}).get("build", {}).get("targets", {}).get("wheel", {})
+    )
+    return list(wheel.get("packages") or [])
+
+
+def _exists_case_sensitively(root: Path, relative: str) -> bool:
+    """`Path.is_dir()` is not enough on macOS and Windows.
+
+    Both ship case-insensitive filesystems by default, so a `packages` entry
+    naming `src/__PKG__` where the directory is `src/__pkg__` looks present
+    here and builds an empty wheel on a case-sensitive builder or CI box. The
+    wrong-case variant is the exact incident this check exists for, so compare
+    against the real directory listing rather than asking the filesystem.
+    """
+    current = root
+    for part in Path(relative).parts:
+        try:
+            if part not in {entry.name for entry in current.iterdir()}:
+                return False
+        except OSError:
+            return False
+        current = current / part
+    return True
+
+
+def _installed_binary(root: Path, command: str) -> Path | None:
+    """Absolute path, always: the check runs it from an unrelated directory."""
+    root = root.resolve()
+    for candidate in (
+        root / ".venv" / "bin" / command,
+        root / ".venv" / "Scripts" / f"{command}.exe",
+    ):
+        if candidate.exists():
+            return candidate
+    found = shutil.which(command)
+    return Path(found).resolve() if found else None
+
+
+def _entry_point_runs(root: Path) -> tuple[bool, str]:
+    """The declared command must exist as code, and run once installed.
+
+    Two incidents, two halves. A `packages` path that survives substitution in
+    the wrong case builds a wheel with nothing in it; that is visible by
+    reading. A `uv sync` run before `src/<pkg>/` had any files caches an empty
+    wheel that installs cleanly and fails at import; that is invisible until
+    something executes it. `command not found` is the single most common
+    failure in real agent transcripts, so both halves are worth the seconds.
+    """
+    entry = _script_entry(root)
+    if entry is None:
+        return False, "no [project.scripts] entry, an agent has nothing to invoke"
+    command, module, function = entry
+
+    for declared in _wheel_package_dirs(root):
+        if not _exists_case_sensitively(root, declared):
+            return False, f"wheel packages lists {declared!r}, which does not exist: builds an empty wheel"
+
+    target = root / "src" / Path(*module.split(".")).with_suffix(".py")
+    if not target.exists():
+        package_init = root / "src" / Path(*module.split(".")) / "__init__.py"
+        if not package_init.exists():
+            return False, f"{command} points at {module}, which is not under src/"
+        target = package_init
+    try:
+        tree = ast.parse(target.read_text())
+    except SyntaxError as exc:
+        return False, f"{target.name} does not parse: {exc}"
+    defined: set[str] = set()
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            defined.add(node.name)
+        elif isinstance(node, ast.Assign):
+            # `main = agentis.main_for(app)` is an assignment, not a def.
+            defined.update(t.id for t in node.targets if isinstance(t, ast.Name))
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            defined.add(node.target.id)
+    if function not in defined:
+        return False, f"{module} does not define {function}(), the entry point is dangling"
+
+    binary = _installed_binary(root, command)
+    if binary is None:
+        return True, f"{command} -> {module}:{function} resolves (not installed, so not executed)"
+
+    with tempfile.TemporaryDirectory() as elsewhere:
+        try:
+            proc = subprocess.run(
+                [str(binary), "--help"],
+                capture_output=True,
+                text=True,
+                timeout=60,
+                cwd=elsewhere,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            return False, f"{command} is installed but would not run: {exc}"
+    if proc.returncode != 0:
+        first = (proc.stderr or proc.stdout or "").strip().splitlines()
+        hint = first[-1] if first else f"exit {proc.returncode}"
+        return False, f"{command} --help failed from another directory: {hint}"
+    if not proc.stdout.strip():
+        return False, f"{command} --help printed nothing to stdout"
+    return True, f"{binary.name} runs from an unrelated directory"
+
+
 def _tests_exist(root: Path) -> tuple[bool, str]:
     tests = sorted((root / "tests").glob("test_*.py")) if (root / "tests").is_dir() else []
     if not tests:
@@ -175,6 +306,7 @@ def _tests_exist(root: Path) -> tuple[bool, str]:
 
 
 CHECKS: list[Check] = [
+    Check("entry-point-runs", "`command not found` outnumbers every usage error ~10:1", fn=_entry_point_runs),
     Check("skill-shipped", "the skill versions with the tool it describes", fn=_has_skill),
     Check("skill-thin", "rules drift when they live outside the code", fn=_skill_is_thin),
     Check("rules-in-help", "--help cannot drift; a skill file can", fn=_rules_not_duplicated_in_skill),
