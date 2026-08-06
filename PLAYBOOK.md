@@ -122,6 +122,19 @@ A CLI does not need to be found. It gets invoked: a person names it, or a skill
 body's one job is to make the agent exec it once. Do not design around
 auto-triggering and do not treat it as a problem to solve.
 
+**Do not ship a primer either. [agentis]** Across ~40k recorded agent commands,
+tools with a recipe block installed in AGENTS.md get asked for `--help` in 26%
+of sessions against 71–100% for tools without one, which reads like proof that
+priming an agent up front saves it work. It is not: those tools differ in
+familiarity too, and `git` scores 1% for reasons no design choice can claim.
+Tested properly — a CLI scaffolded with invented verbs so no model had seen it,
+four weak agents per arm, every invocation logged by the tool rather than
+self-reported — the primed arm took 2 calls and the bare arm 3, both 4/4
+correct, with byte-identical command sequences inside each arm. The entire
+benefit was skipping one `--help`. That is not worth a command, and a
+hand-written primer is a second copy of rules that already live in the code,
+which is what `skill-thin` exists to prevent.
+
 What the agent does have to discover is **what the tool can do**, and it must be
 able to get that from the tool, one level at a time.
 
@@ -140,6 +153,19 @@ env var, and points back up for the rest.
 agent meets it, such as `N of these carry the verbatim passage. To get them:
 orly show <id> --expand`, is what carried a weak model through. Something it
 must go and read cannot.
+
+**The levels compose, so the surface may be wider than the notes. [agentis]**
+Widening a tool from 3 verbs to 20 changed nothing measurable: same three calls,
+same 4/4, with `AGENT_NOTES` held byte-identical between the builds and
+realistic decoys (`schedule <berth> --on <date>`, which returns a whole day and
+would answer a "at 18:00" question wrongly) never once reached for. Then a
+question whose route the notes never mention — container moves, reachable only
+as `occupancy` then `moves <call_id>` — came back 4/4 in three calls, assembled
+from the command table's one-line description, the `call_id` that `occupancy`
+already prints, and in one run an `exit 3` whose remedy read `ids look like
+pc-1147` and was corrected on the next call. Verb count is not the scale limit.
+Whether the three levels leave a route reachable is, and level 3 is what closes
+the gap for questions level 1 never anticipated.
 
 **Ship the skill in the same repo, symlinked into `~/.claude/skills`. [yours]**
 It then versions with the tool it describes, and its body stays a one-liner
@@ -182,7 +208,17 @@ to take. agentis imports the guard rather than vendoring it, so there is nothing
 to delete, and a test asserts that removing the costly command leaves a
 scaffolded project green.
 
-Three lessons worth more than the fixes:
+A round against someone else's CLI found the failure this document is named
+for. `gws`, the Google Workspace CLI, exposes the API rather than curating it:
+`gws calendar events list --params '{"calendarId":"primary","timeMin":...}'`.
+Four weak agents were asked how many events fell inside a fixed window. All four
+read `--help` first. All four then produced flawless JSON — exactly what that
+design promises, since an LLM generates a payload trivially. All four omitted
+`singleEvents: true`, so Google returned recurring *masters* instead of
+instances. All four answered 7. The answer is 11. Exit 0, well-formed response,
+nothing anywhere to notice.
+
+Four lessons worth more than the fixes:
 
 **A test that names your functions is a test an adapter will delete.** The
 tempting move when a rename breaks a test is to remove the test, and a model
@@ -195,6 +231,18 @@ command in a note does not.
 
 **Test the path your own instructions describe.** Every "delete this if you
 don't need it" is a code path, and nobody runs it before shipping the advice.
+
+**A verb must carry the trap its domain contains.** `singleEvents` is not
+something a caller reasons its way to; it is a fact about Google Calendar you
+either know or silently get wrong. Handing over the raw API moves that knowledge
+onto the caller, and the caller is a weak model that does not have it. The same
+shape of question against a curated verb went 8/8, because `occupancy` *requires*
+`--at <moment>` and so cannot be asked about a whole day at all. Make the trap
+unsayable in the signature rather than a warning someone has to read — a
+required option beats a documented one. (The 4/4 against 8/8 is not a controlled
+comparison: different domains, and one help text warned about its own trap while
+the other could not. What holds regardless is that a curated surface has
+somewhere to put hard-won domain knowledge and a generated one does not.)
 
 ## 6. Package and ship
 
