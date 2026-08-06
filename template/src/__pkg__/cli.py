@@ -91,7 +91,7 @@ def submit(
     id: str = typer.Argument(..., help="what to submit"),
     yes: bool = typer.Option(False, "--yes", help="required; this is irreversible"),
 ) -> None:
-    """Do the irreversible thing. Gated by --yes and by --max."""
+    """Do the irreversible thing. Gated by --yes and by --max-cost."""
     commands.submit(Session.get(ctx), id, confirmed=yes)
 
 

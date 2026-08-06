@@ -54,7 +54,7 @@ __PKG__ get a >a.json & __PKG__ get b >b.json & wait
 ### Cap what it can do
 
 ```bash
-__PKG__ submit 1234 --yes --max 50     # refuses over 50, exit 6
+__PKG__ submit 1234 --yes --max-cost 50     # refuses over 50, exit 6
 export __PKG___MAX=50                  # or cap every command
 ```
 

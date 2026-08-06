@@ -16,7 +16,7 @@ NOTES = """\
 examples:
 
   fixture get <id>               fetch one
-  fixture spend <amount>         costs money; capped by --max
+  fixture spend <amount>         costs money; capped by --max-cost
 
 if you are an agent, this part matters:
 

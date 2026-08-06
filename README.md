@@ -132,7 +132,7 @@ ln -s "$PWD/skill" ~/.claude/skills/agentis
 A CLI is invoked, not found, so the skill body is a one-liner that points at
 `--help`. What the agent discovers progressively is the tool: `tool --help` for
 the verbs, rules and exit codes; `tool <verb> --help` for one command, with the
-global flags carried down so `--max` is still visible on the command that
+global flags carried down so `--max-cost` is still visible on the command that
 spends; and a next-step hint in the output itself.
 
 ## Development

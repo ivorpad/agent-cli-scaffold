@@ -12,6 +12,7 @@ package. Both are handled below rather than pinned around.
 from __future__ import annotations
 
 import functools
+import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -36,7 +37,7 @@ except ImportError:  # pragma: no cover - older typer depends on click proper
 
 #: Flags that mean the same thing everywhere, so they are accepted everywhere.
 GLOBAL_FLAGS = ("--json", "--raw")
-GLOBAL_VALUE_FLAGS = ("--max",)
+GLOBAL_VALUE_FLAGS = ("--max-cost", "--max")
 
 
 @dataclass
@@ -133,14 +134,14 @@ def build(
 
     # Global options are declared on the group callback, so Typer omits them
     # from every subcommand's help. An agent working downwards, `tool --help`
-    # then `tool submit --help`, would lose --max at exactly the command that
+    # then `tool submit --help`, would lose --max-cost at exactly the command that
     # needs it most. Carry them down instead of relying on it having read up.
     sub_epilog = escape(
         f"these work here too, before or after the subcommand:\n\n"
         f"  --json     machine-readable; stdout is then only JSON\n"
         f"  --raw      with --json: the untrimmed record, usually large\n"
-        f"  --max N    refuse anything over N{' ' + unit if unit else ''}"
-        f" (or {env_prefix}_MAX)\n\n"
+        f"  --max-cost N  refuse anything costing over N{' ' + unit if unit else ''}"
+        f" (or {env_prefix}_MAX_COST)\n\n"
         f"exit codes and the rest of the rules: {name} --help"
     )
     _register = app.command
@@ -160,15 +161,41 @@ def build(
         raw: bool = typer.Option(
             False, "--raw", help="with --json: the untrimmed upstream record (large)"
         ),
-        max_: float | None = typer.Option(
+        max_cost: float | None = typer.Option(
             None,
-            "--max",
-            help=f"refuse any operation over this{' (' + unit + ')' if unit else ''}",
+            "--max-cost",
+            help=f"refuse any operation costing over this{' (' + unit + ')' if unit else ''}",
+        ),
+        max_legacy: float | None = typer.Option(
+            None, "--max", hidden=True, help="removed; see --max-cost"
         ),
     ) -> None:
+        # `--max` read as a page size. Three weak agents, hunting for the rest
+        # of a truncated field, ran `--max 999999` and `--max 10000` to ask for
+        # more data. In this library that flag is the spend cap, so an agent
+        # that believes it is lifting a result limit is lifting the one control
+        # standing between it and a large bill. Kept only to refuse loudly: a
+        # silent alias would preserve the hazard exactly.
+        if max_legacy is not None:
+            raise AgentisUsageError(
+                "--max was renamed to --max-cost because it reads as a page size",
+                remedy=(
+                    "if you meant the spend cap, use --max-cost; if you wanted "
+                    "more results, this flag was never that"
+                ),
+            )
+        # The env var moved with the flag. Ignoring the old name would run the
+        # tool uncapped for anyone who had set it, which is the one failure a
+        # spend cap exists to prevent, so refuse instead.
+        if os.environ.get(f"{env_prefix}_MAX") and not os.environ.get(f"{env_prefix}_MAX_COST"):
+            raise AgentisUsageError(
+                f"{env_prefix}_MAX was renamed to {env_prefix}_MAX_COST and is "
+                f"no longer read; this run would have been uncapped",
+                remedy=f"export {env_prefix}_MAX_COST instead, then unset {env_prefix}_MAX",
+            )
         ctx.obj = Session(
             out=Output(as_json=as_json, raw=raw),
-            guard=Guard.resolve(flag=max_, env_var=f"{env_prefix}_MAX", unit=unit),
+            guard=Guard.resolve(flag=max_cost, env_var=f"{env_prefix}_MAX_COST", unit=unit),
             # Not created here: a tool that never writes should not leave a
             # directory in someone's home just for running --version.
             # write_atomic makes the parents when there is finally something

@@ -147,7 +147,7 @@ class TestGlobalFlagsWorkAnywhere:
         assert hoist_globals(["get", "a", "--json", "b"]) == ["--json", "get", "a", "b"]
 
     def test_hoisting_takes_the_value_with_a_value_flag(self):
-        assert hoist_globals(["spend", "5", "--max", "9"]) == ["--max", "9", "spend", "5"]
+        assert hoist_globals(["spend", "5", "--max-cost", "9"]) == ["--max-cost", "9", "spend", "5"]
 
     def test_hoisting_leaves_everything_after_a_double_dash_alone(self):
         assert hoist_globals(["get", "--", "--json"]) == ["get", "--", "--json"]
@@ -238,15 +238,15 @@ class TestGuard:
         assert e.value.code.retryable is False
 
     def test_the_cli_refuses_with_its_own_exit_code(self):
-        p = run("spend", "10", "--max", "5", "--json")
+        p = run("spend", "10", "--max-cost", "5", "--json")
         assert p.returncode == int(ExitCode.REFUSED) == 6
         assert json.loads(p.stdout)["error"] == "refused"
 
     def test_the_cli_allows_under_the_cap(self):
-        assert run("spend", "3", "--max", "5").returncode == 0
+        assert run("spend", "3", "--max-cost", "5").returncode == 0
 
     def test_the_cli_fails_closed_on_an_unknown_total(self):
-        assert run("blind", "--max", "5").returncode == int(ExitCode.REFUSED)
+        assert run("blind", "--max-cost", "5").returncode == int(ExitCode.REFUSED)
         assert run("blind").returncode == 0  # no cap, nothing to fail closed about
 
     def test_waiving_needs_a_stated_reason(self):
@@ -259,7 +259,33 @@ class TestGuard:
         assert g.consulted
 
     def test_the_env_var_caps_the_cli_too(self):
+        p = run("spend", "10", env={"FIXTURE_MAX_COST": "5"})
+        assert p.returncode == int(ExitCode.REFUSED)
+
+
+class TestTheOldSpendCapNameRefusesInsteadOfAliasing:
+    """`--max` read as a page size, so it cannot quietly keep working.
+
+    Three weak agents hunting for the rest of a truncated field ran
+    `--max 999999` and `--max 10000` to ask for more data. That flag is the
+    spend cap, so an alias would leave an agent able to raise the blast radius
+    while believing it asked for another page.
+    """
+
+    def test_the_old_flag_is_a_usage_error_naming_the_new_one(self):
+        p = run("spend", "3", "--max", "5", "--json")
+        assert p.returncode == int(ExitCode.USAGE)
+        envelope = json.loads(p.stdout)
+        assert "--max-cost" in envelope["remedy"]
+
+    def test_the_old_env_var_refuses_rather_than_running_uncapped(self):
+        """Silently ignoring it would uncap a caller who thought they were capped."""
         p = run("spend", "10", env={"FIXTURE_MAX": "5"})
+        assert p.returncode == int(ExitCode.USAGE)
+        assert "MAX_COST" in p.stderr
+
+    def test_the_new_env_var_wins_and_the_old_one_is_then_ignored(self):
+        p = run("spend", "10", env={"FIXTURE_MAX": "999", "FIXTURE_MAX_COST": "5"})
         assert p.returncode == int(ExitCode.REFUSED)
 
 
@@ -349,11 +375,11 @@ class TestProgressiveDisclosure:
     def test_a_subcommand_repeats_the_global_flags(self):
         """Typer omits group options from subcommand help, so agentis re-adds them.
 
-        An agent that drills into the costly command must not lose --max on the
+        An agent that drills into the costly command must not lose --max-cost on the
         way down; it is the one command where the cap matters most.
         """
         out = run("spend", "--help", env={"COLUMNS": "100"}).stdout
-        assert "--max" in out
+        assert "--max-cost" in out
         assert "--json" in out
         assert "--raw" in out
 

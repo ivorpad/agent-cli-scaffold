@@ -44,7 +44,7 @@ class Guard(BaseModel):
     ) -> Guard:
         """flag > env > config. Explicit beats ambient, ambient beats stored."""
         if flag is not None:
-            return cls(limit=flag, unit=unit, source="--max")
+            return cls(limit=flag, unit=unit, source="--max-cost")
         if env_var and (raw := os.environ.get(env_var)):
             try:
                 return cls(limit=float(raw), unit=unit, source=env_var)
