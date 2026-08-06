@@ -116,24 +116,34 @@ fails closed when the total cannot be read, because an unknown amount is not a
 small amount; and a command marked `@costly` that returns without consulting it
 raises, so the check cannot be quietly forgotten.
 
-## 4. Discovery, the part that is not solved
+## 4. Progressive disclosure
+
+A CLI does not need to be found. It gets invoked: a person names it, or a skill
+body's one job is to make the agent exec it once. Do not design around
+auto-triggering and do not treat it as a problem to solve.
+
+What the agent does have to discover is **what the tool can do**, and it must be
+able to get that from the tool, one level at a time.
+
+**Level 1, `tool --help`: the verbs, the rules, the exit codes. [agentis]** This
+is the only thing every caller reads. It is why the rules live here and not in a
+skill file: a skill drifts from the code, `--help` cannot. orly's SKILL.md went
+from 110 lines to 25 and got better.
+
+**Level 2, `tool <verb> --help`: how this one works. [agentis]** Typer declares
+group options on the callback and then omits them from every subcommand's help,
+so an agent working downwards loses `--json`, `--raw` and `--max` exactly when it
+reaches the command that spends money. agentis carries them down and names the
+env var, and points back up for the rest.
+
+**Level 3, the output itself: what to do next. [yours]** One line where the
+agent meets it, such as `N of these carry the verbatim passage. To get them:
+orly show <id> --expand`, is what carried a weak model through. Something it
+must go and read cannot.
 
 **Ship the skill in the same repo, symlinked into `~/.claude/skills`. [yours]**
-It then versions with the tool it describes.
-
-**Rules live in `--help`, not the skill. [agentis]** A skill file drifts from
-the code; `--help` cannot. The skill body's only job is getting the agent to
-exec once. orly's went from 110 lines to 25 and got better.
-
-**Auto-triggering is a coin flip. Design for explicit invocation. [yours]**
-Measured: a prompt naming "O'Reilly" fired the skill and the CLI was used. The
-same task worded "what do the books say" fired nothing, ran zero shell commands,
-and quoted a book off a Goodreads quotes page. The trigger phrase was already in
-the description. Never report discovery as solved.
-
-**Put next-step hints in the output. [yours]** One line where the agent meets
-it, such as `N of these carry the verbatim passage. To get them: orly show <id>
---expand`, is what carried a weak model through. A man page nobody reads cannot.
+It then versions with the tool it describes, and its body stays a one-liner
+pointing at `--help`.
 
 **Write real Recipes in the README. [yours]** Agents lift them verbatim, so keep
 them working. mercadona's are the model.
@@ -143,15 +153,16 @@ them working. mercadona's are the model.
 Do this before calling anything done. It is the only step that reliably finds
 what you missed.
 
-1. Give a **weak model** a **vague prompt** that **does not name the tool**.
+1. Give a **weak model** the tool and a **vague task**. Hand it the command or
+   the directory; do not explain how to use it. You are testing whether
+   progressive disclosure carries it, not whether it can find things.
 2. Demand back: the answer, the *verbatim* list of every shell command it ran,
    and what confused it.
 3. **Verify its output against the real tool.** It will report "no failures,
    nothing confusing" while having fabricated a quote.
 4. Fix what it hit, not what you assumed. Repeat.
 
-One round on orly found: the tool was never discovered at all (19 tool calls of
-WebSearch and 403s instead), questions ran serially at 20 seconds each, and a
+One round on orly found: questions ran serially at 20 seconds each, and a
 truncated quote was silently completed and presented as verbatim.
 
 One round on agentis found something worse, because it looked like success. The

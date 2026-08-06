@@ -333,6 +333,39 @@ class TestHelpIsTheContract:
         assert "Usage" in run().stdout
 
 
+class TestProgressiveDisclosure:
+    """The agent is handed the command. Everything after that it learns here.
+
+    Nobody discovers a CLI; it gets invoked. What has to be discoverable is what
+    the tool can do, one level at a time: the top-level help, then the
+    subcommand's, then hints in the output itself.
+    """
+
+    def test_the_top_level_lists_the_verbs(self):
+        out = run("--help", env={"COLUMNS": "100"}).stdout
+        for verb in ("get", "spend", "report"):
+            assert verb in out
+
+    def test_a_subcommand_repeats_the_global_flags(self):
+        """Typer omits group options from subcommand help, so agentis re-adds them.
+
+        An agent that drills into the costly command must not lose --max on the
+        way down; it is the one command where the cap matters most.
+        """
+        out = run("spend", "--help", env={"COLUMNS": "100"}).stdout
+        assert "--max" in out
+        assert "--json" in out
+        assert "--raw" in out
+
+    def test_a_subcommand_says_where_the_rest_of_the_rules_are(self):
+        out = run("spend", "--help", env={"COLUMNS": "100"}).stdout
+        assert "fixture --help" in out
+
+    def test_the_env_var_for_the_cap_is_named_not_implied(self):
+        out = run("spend", "--help", env={"COLUMNS": "100"}).stdout
+        assert "FIXTURE_MAX" in out
+
+
 class TestOutputHelpers:
     def test_estimate_tokens_is_roughly_four_chars_each(self):
         assert estimate_tokens("x" * 400) == 100

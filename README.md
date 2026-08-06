@@ -129,10 +129,11 @@ exit 6
 ln -s "$PWD/skill" ~/.claude/skills/agentis
 ```
 
-Auto-triggering is a coin flip and this does not pretend otherwise. Measured on
-orly: a prompt naming "O'Reilly" fired the skill; the same task worded "what do
-the books say" fired nothing, ran zero shell commands, and quoted a book off a
-quotes page. Explicit invocation is the contract.
+A CLI is invoked, not found, so the skill body is a one-liner that points at
+`--help`. What the agent discovers progressively is the tool: `tool --help` for
+the verbs, rules and exit codes; `tool <verb> --help` for one command, with the
+global flags carried down so `--max` is still visible on the command that
+spends; and a next-step hint in the output itself.
 
 ## Development
 

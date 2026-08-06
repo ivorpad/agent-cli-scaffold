@@ -131,6 +131,26 @@ def build(
         context_settings={"help_option_names": ["-h", "--help"]},
     )
 
+    # Global options are declared on the group callback, so Typer omits them
+    # from every subcommand's help. An agent working downwards, `tool --help`
+    # then `tool submit --help`, would lose --max at exactly the command that
+    # needs it most. Carry them down instead of relying on it having read up.
+    sub_epilog = escape(
+        f"these work here too, before or after the subcommand:\n\n"
+        f"  --json     machine-readable; stdout is then only JSON\n"
+        f"  --raw      with --json: the untrimmed record, usually large\n"
+        f"  --max N    refuse anything over N{' ' + unit if unit else ''}"
+        f" (or {env_prefix}_MAX)\n\n"
+        f"exit codes and the rest of the rules: {name} --help"
+    )
+    _register = app.command
+
+    def command(*args: Any, **kwargs: Any):
+        kwargs.setdefault("epilog", sub_epilog)
+        return _register(*args, **kwargs)
+
+    app.command = command  # type: ignore[method-assign]
+
     @app.callback()
     def _root(
         ctx: typer.Context,
