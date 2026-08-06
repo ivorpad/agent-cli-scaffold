@@ -47,6 +47,33 @@ def get(ctx: typer.Context, id: str) -> None:
 
 
 @app.command()
+def cut(ctx: typer.Context) -> None:
+    """Emit a record whose long field this CLI trims itself.
+
+    The whole value stays in the record, so `--raw` reaches it and the
+    annotation must say so.
+    """
+    s = Session.get(ctx)
+    record = {
+        "id": "pc-1152",
+        "excerpt": (
+            "Alongside 14:05 with two tugs, bunkering deferred to the next "
+            "rotation at the operator's request, and the hatch cover was "
+            "repaired by the crew before the first lift."
+        ),
+    }
+    s.out.emit(record, compact=lambda r: {"id": r["id"], "excerpt": agentis.elide(r["excerpt"], 60)})
+
+
+@app.command()
+def capped(ctx: typer.Context) -> None:
+    """Emit a record the *source* already truncated, so --raw cannot undo it."""
+    s = Session.get(ctx)
+    record = {"id": "pc-1152", "excerpt": agentis.elide("word " * 90, 60)}
+    s.out.emit(record, compact=lambda r: r)
+
+
+@app.command()
 @agentis.costly
 def spend(ctx: typer.Context, amount: float) -> None:
     """Spend money, subject to the cap."""

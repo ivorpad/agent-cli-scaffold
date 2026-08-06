@@ -23,6 +23,7 @@ from rich.console import Console
 
 from .errors import AgentisError
 from .exits import ExitCode
+from .truncate import annotate_cuts
 
 #: A single invocation costing more than this is a defect, not a preference.
 #: Roughly a quarter of an agent's useful working memory spent on one tool call.
@@ -78,7 +79,16 @@ class Output:
         `compact` trims the record for machines; `render` draws it for humans.
         A CLI that supplies neither still works, it just prints JSON.
         """
-        payload = record if (self.raw or compact is None) else compact(record)
+        # Sibling fields, not only the in-band mark: an agent that quotes a
+        # phrase out of a cut string leaves `…[+N chars]` behind with the rest
+        # of the string. See truncate.annotate_cuts for the round that paid for
+        # this. Under --raw the record is compared against itself, which is the
+        # right answer rather than a shortcut: raw is the most complete thing
+        # this tool has, so a cut still present in it is one nothing can undo.
+        if self.raw or compact is None:
+            payload = annotate_cuts(record, record)
+        else:
+            payload = annotate_cuts(compact(record), record)
         if self.as_json:
             _write_json(payload)
             return
