@@ -119,6 +119,31 @@ cut. None of the four told the caller anything was missing. So marking the cut
 bought a coin flip on invention and no disclosure at all, and `agentis check`
 cannot tell any of these apart, because all it can see is that a marker exists.
 
+**Then tell it what to do, not what is true. [agentis]** The sibling fields
+above were built next and measured the same way: same question, same weak model,
+four agents, every call logged by the tool.
+
+| the record says | calls | invented | said so |
+| --- | --- | --- | --- |
+| `…[+255 chars]` only | 19, 22, 22, 32 | 2/4 | 0/4 |
+| `+ _truncated`, `_recoverable` | 6, 6, 4, 11 | 3/4 | 1/4 |
+| `+ _note` ending in an instruction | 5, 4, 6, 4 | 0/4 | 4/4 |
+
+The middle row is the one to learn from, because the fields worked and the
+result got worse. Agents stopped hunting, exactly as intended — `--raw` calls
+fell from 45 of 95 to 6 of 27 — and then invention went *up*. Told a value was
+cut and unreachable, an agent stops searching and writes the missing words from
+memory sooner than one given no fields at all. The useless search had been the
+only thing delaying the invention, so removing the waste exposed the fault the
+waste was hiding. Expect that whenever you make a slow failure fast.
+
+What closed it was one line of text that ends in an instruction: *say it is
+missing, do not complete it*. A state leaves the agent to decide what to do
+with it, and it decides to be helpful. An instruction does not. This is not
+only about cut values — every hint a tool prints should end in the next action,
+which is why the level-3 hints in §4 read `To get them: orly show <id> --expand`
+rather than "more results exist".
+
 **Global flags work anywhere. [agentis]** An agent writes `tool get x --json`,
 not `tool --json get x`. Being told that is a usage error teaches it nothing.
 
