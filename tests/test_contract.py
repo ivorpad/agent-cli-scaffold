@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -287,6 +288,36 @@ class TestTheOldSpendCapNameRefusesInsteadOfAliasing:
     def test_the_new_env_var_wins_and_the_old_one_is_then_ignored(self):
         p = run("spend", "10", env={"FIXTURE_MAX": "999", "FIXTURE_MAX_COST": "5"})
         assert p.returncode == int(ExitCode.REFUSED)
+
+
+    def test_no_shipped_document_still_names_a_flag_that_now_refuses(self):
+        """Every "delete this if you don't need it" is a code path. So is every
+        example in a README.
+
+        Renaming the flag left `export __PKG___MAX=50` in the template README,
+        so a project scaffolded from it told its owner to do something that now
+        exits 2. The rename was tested; the sentence describing it was not.
+        """
+        root = Path(__file__).resolve().parents[1]
+        docs = [root / "README.md", root / "CLAUDE.md", root / "PLAYBOOK.md"]
+        docs += sorted((root / "template").rglob("*.md"))
+        docs += sorted((root / "skill").rglob("*.md"))
+        stale = []
+        for doc in docs:
+            # Fenced blocks only. Prose has to be free to name the old flag to
+            # explain why it went; what must not survive is a line somebody or
+            # something can run.
+            fenced = False
+            for number, line in enumerate(doc.read_text().splitlines(), 1):
+                if line.lstrip().startswith("```"):
+                    fenced = not fenced
+                    continue
+                if not fenced:
+                    continue
+                bare = re.sub(r"--max-cost|_MAX_COST", "", line)
+                if re.search(r"--max\b|\b\w*_MAX\b", bare):
+                    stale.append(f"{doc.relative_to(root)}:{number}: {line.strip()}")
+        assert not stale, "runnable examples naming a flag that now refuses:\n" + "\n".join(stale)
 
 
 class TestAGuardCannotBeForgotten:

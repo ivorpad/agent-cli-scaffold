@@ -56,7 +56,7 @@ lines under 76 characters or rich rewraps the table out of alignment.
 **Global flags reach every level.** They are declared on the group callback, so
 Typer would omit them from subcommand help and reject them after the subcommand.
 `hoist_globals()` handles the argv side, and `build()` wraps `app.command` to
-inject an epilog repeating them. Without both, `--max` disappears at the command
+inject an epilog repeating them. Without both, `--max-cost` disappears at the command
 that spends money.
 
 **`@costly` cannot be skipped.** A command decorated with it that returns without

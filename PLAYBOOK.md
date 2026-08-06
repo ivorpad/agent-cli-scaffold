@@ -199,7 +199,7 @@ from 110 lines to 25 and got better.
 
 **Level 2, `tool <verb> --help`: how this one works. [agentis]** Typer declares
 group options on the callback and then omits them from every subcommand's help,
-so an agent working downwards loses `--json`, `--raw` and `--max` exactly when it
+so an agent working downwards loses `--json`, `--raw` and `--max-cost` exactly when it
 reaches the command that spends money. agentis carries them down and names the
 env var, and points back up for the rest.
 
