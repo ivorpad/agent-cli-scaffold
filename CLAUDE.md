@@ -53,6 +53,12 @@ document; the failure travels by exit code and stderr.
 `MarkupError`, taking `--help` down. `build()` escapes it. Keep `AGENT_NOTES`
 lines under 76 characters or rich rewraps the table out of alignment.
 
+**Help text stays greppable.** `_let_rich_detect_the_terminal()` resets typer's
+`rich_utils.FORCE_TERMINAL`, which is `True` under `GITHUB_ACTIONS`. With it
+set, rich's highlighter splits `--max-cost` into three styled spans and the
+literal string is not in the output. Do not replace this with stripping colour
+outright; `FORCE_COLOR` has to keep working.
+
 **Global flags reach every level.** They are declared on the group callback, so
 Typer would omit them from subcommand help and reject them after the subcommand.
 `hoist_globals()` handles the argv side, and `build()` wraps `app.command` to

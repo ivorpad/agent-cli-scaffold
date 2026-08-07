@@ -40,6 +40,30 @@ GLOBAL_FLAGS = ("--json", "--raw")
 GLOBAL_VALUE_FLAGS = ("--max-cost", "--max")
 
 
+def _let_rich_detect_the_terminal() -> None:
+    """Undo typer's "GITHUB_ACTIONS means colour" rule for help output.
+
+    typer.rich_utils sets FORCE_TERMINAL=True whenever GITHUB_ACTIONS,
+    FORCE_COLOR or PY_COLORS is set, and rich's highlighter then styles each
+    part of a flag separately: `--max-cost` comes out as `-`, `-max`, `-cost`
+    with escape sequences between them, so the literal string is not in the
+    output at all. Help text is the only documentation an agent gets, and an
+    agent in CI greps it. It stayed greppable on a developer's machine and
+    stopped being greppable on every runner.
+
+    Back to None, which is rich's own auto-detection: a real terminal still
+    gets colour, a pipe does not, and FORCE_COLOR still forces it because rich
+    reads that itself.
+    """
+    try:
+        from typer import rich_utils
+    except ImportError:  # pragma: no cover - rich extra not installed
+        return
+    if os.getenv("FORCE_COLOR") or os.getenv("PY_COLORS"):
+        return  # asked for colour explicitly; that is not the accident
+    rich_utils.FORCE_TERMINAL = None
+
+
 @dataclass
 class Session:
     """What every command needs and no command should construct itself."""
@@ -117,6 +141,7 @@ def build(
     `notes` is the tool-specific part of `--help`: what the verbs are and what an
     agent should know. The exit-code table is appended automatically.
     """
+    _let_rich_detect_the_terminal()
     env_prefix = env_prefix or name.upper().replace("-", "_")
     epilog = f"{notes.rstrip()}\n\n{exits.help_table()}"
 

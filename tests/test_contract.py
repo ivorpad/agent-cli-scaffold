@@ -39,11 +39,18 @@ FIXTURE = Path(__file__).parent / "fixture_cli.py"
 
 def run(*args: str, env: dict | None = None) -> subprocess.CompletedProcess:
     """Invoke the fixture CLI as a real process, streams kept apart."""
+    environ = {**os.environ, **(env or {})}
+    # A developer with FORCE_COLOR set would otherwise get different output
+    # from every other machine. GITHUB_ACTIONS is deliberately left alone: it
+    # is set on the runners, and one of the tests below is about what typer
+    # does with it.
+    for forced in ("FORCE_COLOR", "PY_COLORS"):
+        environ.pop(forced, None)
     return subprocess.run(
         [sys.executable, str(FIXTURE), *args],
         capture_output=True,
         text=True,
-        env={**os.environ, **(env or {})},
+        env=environ,
     )
 
 
@@ -444,6 +451,32 @@ class TestProgressiveDisclosure:
     def test_the_env_var_for_the_cap_is_named_not_implied(self):
         out = run("spend", "--help", env={"COLUMNS": "100"}).stdout
         assert "FIXTURE_MAX" in out
+
+    def test_a_flag_survives_as_one_string_where_ci_forces_colour(self):
+        """The help is the documentation, and an agent in CI greps it.
+
+        typer.rich_utils sets FORCE_TERMINAL=True when GITHUB_ACTIONS is set,
+        and rich's highlighter styles each part of a flag separately, so
+        `--max-cost` left the process as `-`, `-max`, `-cost` with escape
+        sequences in between. Greppable on a laptop, not on any runner, and
+        the CLI could not say which of the two a caller would get.
+        """
+        out = run("spend", "--help", env={"COLUMNS": "100", "GITHUB_ACTIONS": "true"}).stdout
+        assert "--max-cost" in out
+        assert "\x1b[" not in out
+
+    def test_forcing_colour_explicitly_still_works(self):
+        """The fix defers to rich's own detection; it does not gag it.
+
+        Pinned because the obvious over-correction, stripping colour outright,
+        also takes it away from someone who asked for it.
+        """
+        env = {**os.environ, "COLUMNS": "100", "FORCE_COLOR": "1"}
+        out = subprocess.run(
+            [sys.executable, str(FIXTURE), "spend", "--help"],
+            capture_output=True, text=True, env=env,
+        ).stdout
+        assert "\x1b[" in out
 
 
 class TestOutputHelpers:

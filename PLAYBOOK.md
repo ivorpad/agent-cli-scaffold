@@ -213,6 +213,16 @@ so an agent working downwards loses `--json`, `--raw` and `--max-cost` exactly w
 reaches the command that spends money. agtcli carries them down and names the
 env var, and points back up for the rest.
 
+**Help text has to survive being piped. [agtcli]** typer sets
+`rich_utils.FORCE_TERMINAL = True` when `GITHUB_ACTIONS`, `FORCE_COLOR` or
+`PY_COLORS` is set, and rich's highlighter styles the parts of a flag
+separately, so `--max-cost` leaves the process as `-`, `-max`, `-cost` with
+escape sequences between them. `tool --help | grep -- --max-cost` finds nothing.
+It looked fine on a laptop and broke on every runner, and the tests that would
+have caught it were written on the laptop. Let rich detect the terminal itself:
+a pipe gets plain text, a terminal gets colour, and `FORCE_COLOR` still forces
+it because rich reads that on its own.
+
 **Level 3, the output itself: what to do next. [yours]** One line where the
 agent meets it, such as `N of these carry the verbatim passage. To get them:
 orly show <id> --expand`, is what carried a weak model through. Something it
