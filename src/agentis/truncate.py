@@ -142,6 +142,31 @@ def elide(text: str, limit: int) -> str:
     return f"{head}…[+{len(text) - len(head)} chars]"
 
 
+def trim(text: str, limit: int) -> str:
+    """Shorten a value you are cutting yourself. The one to reach for.
+
+    Use this instead of `mark_truncation(elide(text, limit))`. That composition
+    reads like belt and braces and is neither:
+
+      * when `elide` cut, it already appended `…[+412 chars]`, which ends in a
+        closer, so `mark_truncation` returns it untouched. The outer call adds
+        nothing.
+      * when `elide` did not cut, `mark_truncation` sees a value ending in no
+        punctuation and appends its notice anyway. The outer call adds a lie.
+
+    So in that position it never helps and sometimes harms. It shipped in the
+    scaffold and reached a real tool, where the schedule label "Horario
+    General" came back to the caller marked as truncated mid-sentence. A value
+    wrongly marked as cut costs what a silent cut costs: the caller can no
+    longer tell which of its values are whole, and the marker it is supposed to
+    trust becomes noise.
+
+    `elide` already states the size of every cut it makes, so this is that and
+    nothing else. It guesses about nothing.
+    """
+    return elide(text, limit)
+
+
 def is_marked(text: str) -> bool:
     """Whether this string already admits to being cut."""
     return TRUNCATION_MARK in text or "chars]" in text

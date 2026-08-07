@@ -94,8 +94,18 @@ defect, not a preference.
 
 **Never emit a silently truncated value. [agentis]** An agent handed
 `...backup jobs at specifi` completed it to `at specifi[c intervals]` and
-presented it as a verbatim quote. `mark_truncation` and `elide` say what was
-cut and how much.
+presented it as a verbatim quote. `trim` says what was cut and how much.
+
+**Never mark a whole value as cut, either. [agentis]** The scaffold shipped
+`mark_truncation(elide(v, n))`, which reads like belt and braces and is
+neither. `elide` already marks the cuts it makes, and `mark_truncation` infers
+a cut from the last character, so on a value that does not end in punctuation
+it appends the notice to something complete. The schedule label `Horario
+General` reached a caller marked as truncated mid-sentence. A false marker
+costs what a silent cut costs: the caller stops being able to tell which values
+are whole. Both helpers were unit-tested and both were correct, nothing tested
+the composition. Use `trim`. And write truncation tests around a fixture that
+does *not* end in a full stop, the one that did is why this went unnoticed.
 
 **Say whether the rest can be fetched, and say it out of band. [agentis]** A
 marker is necessary and nowhere near sufficient. Four weak agents were asked a

@@ -21,7 +21,7 @@ from .exits import INTERRUPTED, ExitCode
 from .guard import Guard, GuardNotConsulted
 from .output import TOKEN_BUDGET, Output, estimate_tokens
 from .state import read_json, state_dir, write_atomic, write_json
-from .truncate import elide, is_marked, mark_truncation
+from .truncate import elide, is_marked, mark_truncation, trim
 
 __version__ = "0.1.0"
 
@@ -50,6 +50,7 @@ __all__ = [
     "read_json",
     "run",
     "state_dir",
+    "trim",
     "write_atomic",
     "write_json",
 ]

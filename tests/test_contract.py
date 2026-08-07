@@ -24,7 +24,9 @@ from agentis import (
     RefusedError,
     elide,
     estimate_tokens,
+    is_marked,
     mark_truncation,
+    trim,
     read_json,
     state_dir,
     write_atomic,
@@ -194,6 +196,28 @@ class TestTruncationIsNeverSilent:
     def test_elide_leaves_short_text_untouched(self):
         assert elide("short", 40) == "short"
 
+    def test_trim_marks_what_it_cuts(self):
+        assert is_marked(trim("word " * 100, 40))
+
+    def test_trim_leaves_a_whole_value_alone_without_punctuation(self):
+        """The regression, and the reason `trim` exists at all.
+
+        Both helpers were tested in isolation and both were correct. The bug
+        was in the composition the scaffold shipped, which no test exercised:
+        `mark_truncation(elide(v, n))` told the caller that the complete label
+        "Horario General" had been truncated mid-sentence.
+        """
+        assert trim("Horario General", 120) == "Horario General"
+        assert not is_marked(trim("Horario General", 120))
+
+    def test_the_old_composition_is_why_trim_exists(self):
+        """Pinned so the two failure modes stay visible if anyone re-adds it."""
+        whole, cut = "Horario General", "word " * 100
+        # adds a marker to a value that was never cut
+        assert mark_truncation(elide(whole, 120)) != whole
+        # and adds nothing at all to one that was
+        assert mark_truncation(elide(cut, 40)) == elide(cut, 40)
+
     def test_the_cli_marks_truncation_in_json_too(self):
         quote = json.loads(run("get", "abc", "--json").stdout)["quote"]
         assert "do not complete it" in quote
@@ -288,7 +312,6 @@ class TestTheOldSpendCapNameRefusesInsteadOfAliasing:
     def test_the_new_env_var_wins_and_the_old_one_is_then_ignored(self):
         p = run("spend", "10", env={"FIXTURE_MAX": "999", "FIXTURE_MAX_COST": "5"})
         assert p.returncode == int(ExitCode.REFUSED)
-
 
     def test_no_shipped_document_still_names_a_flag_that_now_refuses(self):
         """Every "delete this if you don't need it" is a code path. So is every

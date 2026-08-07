@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import sys
 
-from agentis import AuthError, RefusedError, elide, mark_truncation
+from agentis import AuthError, RefusedError, trim
 
 from . import api
 
@@ -18,10 +18,15 @@ KEEP = ("id", "title", "url", "excerpt")
 
 
 def compact(record: dict) -> dict:
-    """Trim one record to what a caller can act on, marking anything cut."""
+    """Trim one record to what a caller can act on, marking anything cut.
+
+    `trim`, not `mark_truncation(elide(...))`: the latter leaves cut values
+    exactly as they were and appends a truncation notice to whole ones. Its
+    docstring has the incident.
+    """
     out = {k: record.get(k) for k in KEEP if record.get(k) is not None}
     if excerpt := out.get("excerpt"):
-        out["excerpt"] = mark_truncation(elide(str(excerpt), 600))
+        out["excerpt"] = trim(str(excerpt), 600)
     return out
 
 

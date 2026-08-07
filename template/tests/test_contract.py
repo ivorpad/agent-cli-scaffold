@@ -74,6 +74,19 @@ class TestCompactStaysSmall:
         out = compact({"id": "1", "excerpt": "A complete sentence."})
         assert out["excerpt"] == "A complete sentence."
 
+    def test_a_whole_value_is_not_marked_just_for_lacking_a_full_stop(self):
+        """The regression. Labels, names and titles rarely end in punctuation.
+
+        The version of this test above passes under the bug, because its
+        fixture ends in a period and the truncation heuristic keys on exactly
+        that. `mark_truncation(elide(...))` shipped in this scaffold and
+        reached a real tool, where "Horario General" was handed to the caller
+        marked as truncated mid-sentence.
+        """
+        out = compact({"id": "1", "excerpt": "Horario General"})
+        assert out["excerpt"] == "Horario General"
+        assert not is_marked(out["excerpt"])
+
     def test_it_survives_an_empty_record(self):
         assert compact({}) == {}
 
