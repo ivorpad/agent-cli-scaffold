@@ -82,8 +82,8 @@ def _rules_not_duplicated_in_skill(root: Path) -> tuple[bool, str]:
 
 def _typed_exit_codes(root: Path) -> tuple[bool, str]:
     src = _sources(root)
-    if "agentis.build" in src or "agentis import build" in src:
-        return True, "inherited from agentis.build"
+    if "agtcli.build" in src or "agtcli import build" in src:
+        return True, "inherited from agtcli.build"
     if re.search(r"EX_\w+\s*=\s*\d", src):
         return True, "hand-rolled constants found"
     return False, "no typed exit codes, a caller cannot tell retry from never"
@@ -91,12 +91,12 @@ def _typed_exit_codes(root: Path) -> tuple[bool, str]:
 
 def _json_discipline(root: Path) -> tuple[bool, str]:
     src = _sources(root)
-    if "agentis" not in src:
-        return False, "not using agentis; verify stdout-is-only-JSON by hand"
+    if "agtcli" not in src:
+        return False, "not using agtcli; verify stdout-is-only-JSON by hand"
     leaks = re.findall(r"^\s*print\(", src, re.M)
     if leaks:
         return False, f"{len(leaks)} bare print() call(s), they land on stdout"
-    return True, "output goes through agentis; no bare print()"
+    return True, "output goes through agtcli; no bare print()"
 
 
 def _compact_default(root: Path) -> tuple[bool, str]:
@@ -163,7 +163,7 @@ def _wraps_elide(call: ast.Call, aliases: set[str]) -> bool:
 def _scan_truncation(root: Path) -> _TruncationScan:
     """Parsed, never grepped, in both directions.
 
-    The words appear in agentis' own docstrings warning against the composition,
+    The words appear in agtcli' own docstrings warning against the composition,
     so a substring match flagged the warning as the offence. The pass half has
     the same flaw pointing the other way, and it is the more dangerous one: the
     scaffold ships `mark_truncation(elide(...))` in a docstring telling you not
@@ -220,10 +220,10 @@ def _atomic_state(root: Path) -> tuple[bool, str]:
 def _guard_present(root: Path) -> tuple[bool, str]:
     src = _sources(root)
     # Match the decorator where it is applied, not the word where it is
-    # discussed. Substring matching passed agentis' own docstrings as if they
+    # discussed. Substring matching passed agtcli' own docstrings as if they
     # were capped commands, which is precisely the false all-clear this file
     # exists to avoid.
-    if re.search(r"^\s*@(?:agentis\.)?costly\b", src, re.M):
+    if re.search(r"^\s*@(?:agtcli\.)?costly\b", src, re.M):
         has_check = "guard.check" in src
         return has_check, (
             "costly commands consult the guard"
@@ -369,7 +369,7 @@ def _entry_point_runs(root: Path) -> tuple[bool, str]:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             defined.add(node.name)
         elif isinstance(node, ast.Assign):
-            # `main = agentis.main_for(app)` is an assignment, not a def.
+            # `main = agtcli.main_for(app)` is an assignment, not a def.
             defined.update(t.id for t in node.targets if isinstance(t, ast.Name))
         elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
             defined.add(node.target.id)

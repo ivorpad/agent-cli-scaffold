@@ -26,4 +26,4 @@ jobs:
       - run: uv run pytest -q
       # The checklist runs on itself. `check` exits non-zero while anything
       # fails, which is the whole point of it being a command.
-      - run: uv run agentis check .
+      - run: uv run agtcli check .

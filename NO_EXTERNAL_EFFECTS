@@ -1,4 +1,4 @@
-agentis has no command that spends money, sends anything, or deletes state.
+agtcli has no command that spends money, sends anything, or deletes state.
 
 `new` writes a new directory and refuses if one is already there; `check` and
 `rules` only read. So there is nothing to cap, and this file says that

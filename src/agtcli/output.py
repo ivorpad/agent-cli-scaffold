@@ -21,7 +21,7 @@ from typing import Any, Callable
 
 from rich.console import Console
 
-from .errors import AgentisError
+from .errors import AgtcliError
 from .exits import ExitCode
 from .truncate import annotate_cuts
 
@@ -41,7 +41,7 @@ def estimate_tokens(text: str) -> int:
 #: instance from the one that emitted the result, so this cannot live on self.
 #: A command that emits and *then* fails would otherwise write two concatenated
 #: documents, and "stdout parses whole" quietly stops being true. Found by
-#: piping `agentis check --json` into jq, which is exactly how a caller uses it.
+#: piping `agtcli check --json` into jq, which is exactly how a caller uses it.
 _STDOUT_HAS_JSON = False
 
 
@@ -103,7 +103,7 @@ class Output:
         """Progress and asides. Always stderr, stdout belongs to the result."""
         self.err.print(message)
 
-    def fail(self, exc: AgentisError) -> ExitCode:
+    def fail(self, exc: AgtcliError) -> ExitCode:
         """Report a failure in both channels and hand back its exit code.
 
         If a result already went to stdout, the envelope is withheld from it:

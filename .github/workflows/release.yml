@@ -17,8 +17,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v9
       - run: uv build
-      # The wheel has to carry template/, or `agentis new` fails for everyone
+      # The wheel has to carry template/, or `agtcli new` fails for everyone
       # who installs it. Tested in tests/test_scaffold.py; asserted again here
       # because a broken release cannot be unpublished.
-      - run: unzip -l dist/*.whl | grep -q 'agentis/template/pyproject.toml'
+      - run: unzip -l dist/*.whl | grep -q 'agtcli/template/pyproject.toml'
       - uses: pypa/gh-action-pypi-publish@v1.14.2

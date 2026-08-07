@@ -11,7 +11,7 @@ from __future__ import annotations
 from .exits import ExitCode
 
 
-class AgentisError(Exception):
+class AgtcliError(Exception):
     """Base for anything the CLI reports rather than crashes on."""
 
     code: ExitCode = ExitCode.ERROR
@@ -34,36 +34,36 @@ class AgentisError(Exception):
         }
 
 
-class UsageError(AgentisError):
+class UsageError(AgtcliError):
     code = ExitCode.USAGE
     remedy = "read --help and fix the command line"
 
 
-class UpstreamError(AgentisError):
+class UpstreamError(AgtcliError):
     """Network, 5xx, connection reset, the class of thing that flakes."""
 
     code = ExitCode.ERROR
     remedy = "retry once or twice with backoff; if it persists, the service is down"
 
 
-class NotFoundError(AgentisError):
+class NotFoundError(AgtcliError):
     code = ExitCode.NOT_FOUND
     remedy = "check the identifier; do not retry the same one"
 
 
-class AuthError(AgentisError):
+class AuthError(AgtcliError):
     code = ExitCode.AUTH
     remedy = "re-authenticate; retrying with the same credentials will fail the same way"
 
 
-class TimeoutedError(AgentisError):
+class TimeoutedError(AgtcliError):
     """Named to avoid shadowing the builtin, which means something narrower."""
 
     code = ExitCode.TIMEOUT
     remedy = "the work may have been created anyway, go and read it before re-issuing"
 
 
-class RefusedError(AgentisError):
+class RefusedError(AgtcliError):
     """A safety limit said no. Never retry: the answer will not change."""
 
     code = ExitCode.REFUSED

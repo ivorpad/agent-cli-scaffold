@@ -1,9 +1,12 @@
-# agentis
+# agent-cli-scaffold
 
-[![ci](https://github.com/ivorpad/agentis/actions/workflows/ci.yml/badge.svg)](https://github.com/ivorpad/agentis/actions/workflows/ci.yml)
+[![ci](https://github.com/ivorpad/agent-cli-scaffold/actions/workflows/ci.yml/badge.svg)](https://github.com/ivorpad/agent-cli-scaffold/actions/workflows/ci.yml)
 
 Build CLIs an agent can actually drive. A runtime you import, a scaffold that
 generates a working tool, and a checklist that runs.
+
+The command and the module are both `agtcli`; `agent-cli-scaffold` is only the
+name it is published under.
 
 The rules and the incident behind each are in [PLAYBOOK.md](PLAYBOOK.md). This
 file is how to use the thing.
@@ -15,14 +18,14 @@ mercadona-cli independently grew the same exit-code taxonomy, the same
 compact/`--raw` split, and the same atomic-write helper, in two languages, and
 the copies already disagree.
 
-So the mechanical half is imported and tested once. `agentis check` covers the
+So the mechanical half is imported and tested once. `agtcli check` covers the
 half that is still yours.
 
 ## Install
 
 ```bash
-uv tool install git+https://github.com/ivorpad/agentis
-agentis --help
+uv tool install git+https://github.com/ivorpad/agent-cli-scaffold
+agtcli --help
 ```
 
 From a clone instead, which is what you want if you are changing the contract:
@@ -31,17 +34,17 @@ From a clone instead, which is what you want if you are changing the contract:
 uv sync && uv tool install --editable .
 ```
 
-Either works. A generated project depends on `agentis`, and `agentis new` pins
-that dependency at wherever this copy came from: the local path from a clone,
-the same commit from a git install. So a project scaffolded from your clone
-builds on your machine and nowhere else until agentis is on an index.
+Either works. A generated project depends on `agent-cli-scaffold`, and `agtcli
+new` pins that dependency at wherever this copy came from: the local path from
+a clone, the same commit from a git install. So a project scaffolded from your
+clone builds on your machine and nowhere else until this is on an index.
 
 ## Recipes
 
 ### Scaffold a CLI and confirm it works
 
 ```bash
-agentis new hansard --description "Search UK Hansard debates." \
+agtcli new hansard --description "Search UK Hansard debates." \
                     --triggers "hansard, what did parliament say about X"
 cd hansard && uv sync && uv run pytest -q     # 14 passing
 uv tool install --editable . && hansard --help
@@ -55,30 +58,30 @@ blast-radius guard, a thin skill, and contract tests that pass. Then replace
 ### Audit one before shipping
 
 ```bash
-agentis check ./hansard          # exits non-zero while anything fails
-agentis check ./hansard --json   # one object per check
-agentis rules                    # just the checklist
+agtcli check ./hansard          # exits non-zero while anything fails
+agtcli check ./hansard --json   # one object per check
+agtcli rules                    # just the checklist
 ```
 
 ### Gate a commit or a CI job on the checklist
 
 ```bash
-agentis check . --json | jq -e '.failed == 0'
+agtcli check . --json | jq -e '.failed == 0'
 ```
 
 ### Find which rule a check is about
 
 ```bash
-agentis rules --json | jq -r '.[] | select(.name=="truncation-marked") | .why'
+agtcli rules --json | jq -r '.[] | select(.name=="truncation-marked") | .why'
 ```
 
 Fifteen items are checked by reading the project. Nine cannot be, so they are
 reported as unverified rather than counted as passes.
 
 ```console
-$ agentis check ./hansard
+$ agtcli check ./hansard
   ✓ skill-shipped: skill/SKILL.md
-  ✓ exit-codes-typed: inherited from agentis.build
+  ✓ exit-codes-typed: inherited from agtcli.build
   ✓ truncation-marked: cuts are marked
   ✓ blast-radius-capped: costly commands consult the guard
   ...
@@ -90,10 +93,10 @@ $ agentis check ./hansard
 ## What you import
 
 ```python
-import agentis
-from agentis import Session
+import agtcli
+from agtcli import Session
 
-app = agentis.build("mytool", help="...", notes=AGENT_NOTES, unit="EUR")
+app = agtcli.build("mytool", help="...", notes=AGENT_NOTES, unit="EUR")
 
 @app.command()
 def get(ctx: typer.Context, id: str):
@@ -101,12 +104,12 @@ def get(ctx: typer.Context, id: str):
     s.out.emit(record, compact=lambda r: {"id": r["id"]})
 
 @app.command()
-@agentis.costly                       # cannot return without checking the cap
+@agtcli.costly                       # cannot return without checking the cap
 def submit(ctx: typer.Context, id: str):
     s = Session.get(ctx)
     s.guard.check(total, f"submitting {id}")
 
-main = agentis.main_for(app)
+main = agtcli.main_for(app)
 ```
 
 | | |
@@ -139,7 +142,7 @@ exit 6
 `skill/` is meant to be symlinked, so it versions with the code:
 
 ```bash
-ln -s "$PWD/skill" ~/.claude/skills/agentis
+ln -s "$PWD/skill" ~/.claude/skills/agtcli
 ```
 
 A CLI is invoked, not found, so the skill body is a one-liner that points at

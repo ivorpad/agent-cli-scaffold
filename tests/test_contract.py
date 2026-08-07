@@ -1,7 +1,7 @@
 """The agent-facing contract, asserted.
 
 Every test here corresponds to a rule in PLAYBOOK.md that something real got
-wrong first. A CLI built on agentis inherits these guarantees; this suite is
+wrong first. A CLI built on agtcli inherits these guarantees; this suite is
 what makes "inherits" mean something.
 """
 
@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from agentis import (
+from agtcli import (
     ExitCode,
     Guard,
     Output,
@@ -31,8 +31,8 @@ from agentis import (
     state_dir,
     write_atomic,
 )
-from agentis.app import hoist_globals
-from agentis.exits import SOFTWARE_BUG, help_table
+from agtcli.app import hoist_globals
+from agtcli.exits import SOFTWARE_BUG, help_table
 
 FIXTURE = Path(__file__).parent / "fixture_cli.py"
 
@@ -129,7 +129,7 @@ class TestStdoutDiscipline:
         assert estimate_tokens(run("get", "abc", "--json").stdout) < 5_000
 
     def test_a_command_that_emits_then_fails_still_writes_one_document(self):
-        """Found by piping `agentis check --json` into jq, which choked.
+        """Found by piping `agtcli check --json` into jq, which choked.
 
         Two concatenated JSON documents are each valid and the stream is not.
         The failure still arrives, by exit code and by stderr.
@@ -427,7 +427,7 @@ class TestProgressiveDisclosure:
             assert verb in out
 
     def test_a_subcommand_repeats_the_global_flags(self):
-        """Typer omits group options from subcommand help, so agentis re-adds them.
+        """Typer omits group options from subcommand help, so agtcli re-adds them.
 
         An agent that drills into the costly command must not lose --max-cost on the
         way down; it is the one command where the cap matters most.

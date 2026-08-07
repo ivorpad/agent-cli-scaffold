@@ -15,7 +15,7 @@ from typing import Any
 
 import httpx
 
-from agentis import AuthError, NotFoundError, TimeoutedError, UpstreamError, read_json, write_json
+from agtcli import AuthError, NotFoundError, TimeoutedError, UpstreamError, read_json, write_json
 
 BASE = "https://example.invalid/api"
 

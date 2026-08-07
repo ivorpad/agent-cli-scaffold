@@ -1,6 +1,6 @@
 """Contract tests for __PKG__.
 
-agentis' own suite proves the shared machinery, exit codes, atomic writes, the
+agtcli' own suite proves the shared machinery, exit codes, atomic writes, the
 guard, stdout discipline. These are the parts only this tool can prove: that its
 help still carries the contract, that its compact view stays small, and that
 nothing it emits is cut without saying so.
@@ -16,7 +16,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from agentis import ExitCode, estimate_tokens, is_marked
+from agtcli import ExitCode, estimate_tokens, is_marked
 
 from __PKG__ import cli
 from __PKG__.commands import compact
@@ -41,7 +41,7 @@ class TestHelpCarriesTheContract:
             assert code.kind in out
 
     def test_help_does_not_hand_write_the_exit_table(self):
-        """It comes from agentis. A second copy here would drift from the first."""
+        """It comes from agtcli. A second copy here would drift from the first."""
         assert "exit code" not in cli.AGENT_NOTES.lower()
 
     def test_notes_fit_a_narrow_terminal(self):
@@ -105,11 +105,11 @@ class TestTheChecklistStillPasses:
     """
 
     def test_no_mechanical_check_fails(self):
-        from agentis.checks import run_checks
+        from agtcli.checks import run_checks
 
         failed = [r for r in run_checks(ROOT) if not r["ok"] and not r["manual"]]
         assert not failed, (
-            "agentis check would fail on: "
+            "agtcli check would fail on: "
             + ", ".join(f"{r['name']} ({r['detail']})" for r in failed)
         )
 

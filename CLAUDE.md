@@ -5,15 +5,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Commands
 
 ```bash
-uv sync                                   # install; add --reinstall-package agentis if imports fail
+uv sync                                   # add --reinstall-package agent-cli-scaffold if imports fail
 uv run pytest -q                          # whole suite (106 tests)
 uv run pytest -q tests/test_contract.py   # one file
 uv run pytest -q -k "guard"               # one group
 uv run pytest -q tests/test_contract.py::TestGuard::test_fails_closed_when_the_total_is_unknown
 
-uv run agentis --help
-uv run agentis new <name> -d "One line." -t "trigger phrases" --dest <dir>
-uv run agentis check .                    # exits non-zero while any mechanical check fails
+uv run agtcli --help
+uv run agtcli new <name> -d "One line." -t "trigger phrases" --dest <dir>
+uv run agtcli check .                    # exits non-zero while any mechanical check fails
 ```
 
 `uv sync` run before `src/<pkg>/` has any files caches an empty wheel that installs
@@ -23,9 +23,9 @@ cleanly and then fails at import. `--reinstall-package` fixes it.
 
 A library, not a template that copies code. Five CLIs (orly, mercadona-cli, sxr,
 konpy, xcodebuildmcp-cli) each grew their own exit-code taxonomy, compact/`--raw`
-split and atomic-write helper, and the copies disagree. `src/agentis/` is that
+split and atomic-write helper, and the copies disagree. `src/agtcli/` is that
 contract imported once. `template/` is the thin project shell around it, and
-`agentis check` covers what only a human can confirm.
+`agtcli check` covers what only a human can confirm.
 
 `PLAYBOOK.md` is the substance: every rule with the incident that paid for it.
 Read it before changing behaviour, because most of what looks arbitrary here is
@@ -74,18 +74,19 @@ verify reads as all-clear when it means "I did not look".
 
 ## Template mechanics
 
-`agentis new` substitutes `__PKG__`, `__pkg__`, `__DESC__`, `__TRIGGERS__` and
-`__AGENTIS_PATH__` in both path names and file contents. Both case variants
+`agtcli new` substitutes `__PKG__`, `__pkg__`, `__DESC__`, `__TRIGGERS__` and
+`__AGTCLI_PATH__` in both path names and file contents. Both case variants
 matter: a stray `src/__pkg__` in `pyproject.toml` once built an empty wheel.
 `tests/test_scaffold.py` asserts no token survives.
 
 `template/` has to travel inside the wheel. It is force-included at
-`agentis/template`, and `TEMPLATE` resolves there first, falling back to the
+`agtcli/template`, and `TEMPLATE` resolves there first, falling back to the
 sibling directory that only exists in a clone. The wheel shipped without it
-once, which made `agentis --help` and `agentis check` work and `agentis new`
+once, which made `agtcli --help` and `agtcli check` work and `agtcli new`
 fail for everyone who had not cloned the repo.
 
-`_agentis_source()` decides what a generated project pins `agentis` to, because
+`_agtcli_source()` decides what a generated project pins `agent-cli-scaffold`
+to — the distribution name, which is not the `agtcli` you import — because
 that name resolves on its own only from an index: a path pin from a clone, the
 same URL and commit from a git install, nothing at all otherwise. So a project
 scaffolded from a clone breaks the moment this repo moves.
@@ -98,7 +99,7 @@ importing a symbol.
 
 ## Testing style
 
-`tests/fixture_cli.py` is a real CLI built with `agentis.build`, run as a
+`tests/fixture_cli.py` is a real CLI built with `agtcli.build`, run as a
 subprocess. "Under `--json`, stdout is only ever JSON" is a claim about file
 descriptors, and an in-process runner that merges streams cannot falsify it.
 
@@ -111,7 +112,7 @@ Typer 0.27 vendors click at `typer._click` and no longer depends on the package,
 so `app.py` imports `ClickException`/`UsageError` from there with a fallback.
 Verify library APIs with the `context7` skill rather than from memory.
 
-The skill in `skill/` is symlinked to `~/.claude/skills/agentis` so it versions
+The skill in `skill/` is symlinked to `~/.claude/skills/agtcli` so it versions
 with the code. Its body stays a one-liner pointing at `--help`: a CLI is invoked,
 not discovered, and what an agent works out for itself is the tool's capabilities,
 progressively, from `--help`, then `<verb> --help`, then hints in the output.

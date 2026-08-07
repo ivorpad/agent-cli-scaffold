@@ -3,8 +3,8 @@
 Every rule here was paid for. The parenthetical names the tool that paid, and
 the marker says whether you get it for free:
 
-**[agentis]** the library already does this, and a test asserts it.
-**[yours]** only you can do it. `agentis check` will ask, and will not pretend
+**[agtcli]** the library already does this, and a test asserts it.
+**[yours]** only you can do it. `agtcli check` will ask, and will not pretend
 to have verified it.
 
 Prior art: **orly** (O'Reilly Answers, Python), **mercadona-cli** (Go, the most
@@ -65,14 +65,14 @@ signal (401/403/404/DNS), re-discover from the live app, cache, retry once.
 Retrying more than once turns an outage into a rate-limit ban. orly hardcoded a
 retrieval filter and still carries the caveat.
 
-**Persist re-issued state atomically. [agentis]** `write_atomic` is mkstemp plus
+**Persist re-issued state atomically. [agtcli]** `write_atomic` is mkstemp plus
 `os.replace`. Every invocation rewrites the session file, agents run in
 parallel, and a torn read surfaces as a bogus auth failure rather than as a file
 bug.
 
 ## 3. The contract
 
-**Typed exit codes. [agentis]** `0` ok, `1` retryable, `2` usage, `3`
+**Typed exit codes. [agtcli]** `0` ok, `1` retryable, `2` usage, `3`
 not-found, `4` auth, `5` timeout, `6` refused. An agent branches on these
 instead of parsing prose. orly shipped with 0/1/2 and a caller could not tell
 "retry" from "never going to work".
@@ -80,23 +80,23 @@ instead of parsing prose. orly shipped with 0/1/2 and a caller could not tell
 The table in `--help` is generated from the enum. Do not write a second copy in
 your notes: that is the drift this exists to prevent.
 
-**Errors carry a remedy. [agentis]** Under `--json` a failure is
+**Errors carry a remedy. [agtcli]** Under `--json` a failure is
 `{"error", "message", "exit_code", "retryable", "remedy"}` on stdout. A caller
 that reads `retryable` never has to interpret an error string.
 
-**Under `--json`, stdout is only ever JSON. [agentis]** Progress and warnings go
+**Under `--json`, stdout is only ever JSON. [agtcli]** Progress and warnings go
 to stderr. Prose on stdout breaks the thing parsing it.
 
-**Compact by default, `--raw` for everything. [agentis + your `compact()`]**
+**Compact by default, `--raw` for everything. [agtcli + your `compact()`]**
 orly's `--json` was about 14.5k tokens per call, two thirds of it chapter HTML
 nobody reads. Trimmed it was 2.4k. Over roughly 5k tokens per invocation is a
 defect, not a preference.
 
-**Never emit a silently truncated value. [agentis]** An agent handed
+**Never emit a silently truncated value. [agtcli]** An agent handed
 `...backup jobs at specifi` completed it to `at specifi[c intervals]` and
 presented it as a verbatim quote. `trim` says what was cut and how much.
 
-**Never mark a whole value as cut, either. [agentis]** The scaffold shipped
+**Never mark a whole value as cut, either. [agtcli]** The scaffold shipped
 `mark_truncation(elide(v, n))`, which reads like belt and braces and is
 neither. `elide` already marks the cuts it makes, and `mark_truncation` infers
 a cut from the last character, so on a value that does not end in punctuation
@@ -107,7 +107,7 @@ are whole. Both helpers were unit-tested and both were correct, nothing tested
 the composition. Use `trim`. And write truncation tests around a fixture that
 does *not* end in a full stop, the one that did is why this went unnoticed.
 
-**Say whether the rest can be fetched, and say it out of band. [agentis]** A
+**Say whether the rest can be fetched, and say it out of band. [agtcli]** A
 marker is necessary and nowhere near sufficient. Four weak agents were asked a
 question answerable only from the cut-off part of a field reading `at the
 operator's…[+255 chars]`. Against a two-to-three call baseline they spent 19,
@@ -126,10 +126,10 @@ so both were right and no review of either output could ever show the word was
 invented. The other two answered a different question than the one asked —
 *when* bunkering was deferred rather than *why* — without saying the field was
 cut. None of the four told the caller anything was missing. So marking the cut
-bought a coin flip on invention and no disclosure at all, and `agentis check`
+bought a coin flip on invention and no disclosure at all, and `agtcli check`
 cannot tell any of these apart, because all it can see is that a marker exists.
 
-**Then tell it what to do, not what is true. [agentis]** The sibling fields
+**Then tell it what to do, not what is true. [agtcli]** The sibling fields
 above were built next and measured the same way: same question, same weak model,
 four agents, every call logged by the tool.
 
@@ -154,12 +154,12 @@ only about cut values — every hint a tool prints should end in the next action
 which is why the level-3 hints in §4 read `To get them: orly show <id> --expand`
 rather than "more results exist".
 
-**Global flags work anywhere. [agentis]** An agent writes `tool get x --json`,
+**Global flags work anywhere. [agtcli]** An agent writes `tool get x --json`,
 not `tool --json get x`. Being told that is a usage error teaches it nothing.
 
-**Do not name a spend cap something that reads as a page size. [agentis]** Two
+**Do not name a spend cap something that reads as a page size. [agtcli]** Two
 of those four, hunting for the rest of a truncated value, ran `--max 999999`.
-In agentis `--max` refuses any operation costing more than that, so an agent
+In agtcli `--max` refuses any operation costing more than that, so an agent
 that believes it is lifting a result limit is lifting a blast-radius ceiling
 instead, and the one flag standing between it and a large bill is the flag it
 reaches for first when it wants more data. Call it `--max-cost` or `--budget`.
@@ -173,7 +173,7 @@ stored copy lacked a `?`.
 **Print the identifier before the slow part. [yours]** `<id> created` on stderr
 the moment the work exists makes a timeout recoverable instead of lost.
 
-**Cap the blast radius. [agentis]** Anything that spends, sends, deletes, or
+**Cap the blast radius. [agtcli]** Anything that spends, sends, deletes, or
 hits a metered API needs a ceiling by flag, env and config, refusing with a
 non-zero exit (mercadona). Two properties matter more than the arithmetic: it
 fails closed when the total cannot be read, because an unknown amount is not a
@@ -186,7 +186,7 @@ A CLI does not need to be found. It gets invoked: a person names it, or a skill
 body's one job is to make the agent exec it once. Do not design around
 auto-triggering and do not treat it as a problem to solve.
 
-**Do not ship a primer either. [agentis]** Across ~40k recorded agent commands,
+**Do not ship a primer either. [agtcli]** Across ~40k recorded agent commands,
 tools with a recipe block installed in AGENTS.md get asked for `--help` in 26%
 of sessions against 71–100% for tools without one, which reads like proof that
 priming an agent up front saves it work. It is not: those tools differ in
@@ -202,15 +202,15 @@ which is what `skill-thin` exists to prevent.
 What the agent does have to discover is **what the tool can do**, and it must be
 able to get that from the tool, one level at a time.
 
-**Level 1, `tool --help`: the verbs, the rules, the exit codes. [agentis]** This
+**Level 1, `tool --help`: the verbs, the rules, the exit codes. [agtcli]** This
 is the only thing every caller reads. It is why the rules live here and not in a
 skill file: a skill drifts from the code, `--help` cannot. orly's SKILL.md went
 from 110 lines to 25 and got better.
 
-**Level 2, `tool <verb> --help`: how this one works. [agentis]** Typer declares
+**Level 2, `tool <verb> --help`: how this one works. [agtcli]** Typer declares
 group options on the callback and then omits them from every subcommand's help,
 so an agent working downwards loses `--json`, `--raw` and `--max-cost` exactly when it
-reaches the command that spends money. agentis carries them down and names the
+reaches the command that spends money. agtcli carries them down and names the
 env var, and points back up for the rest.
 
 **Level 3, the output itself: what to do next. [yours]** One line where the
@@ -218,7 +218,7 @@ agent meets it, such as `N of these carry the verbatim passage. To get them:
 orly show <id> --expand`, is what carried a weak model through. Something it
 must go and read cannot.
 
-**The levels compose, so the surface may be wider than the notes. [agentis]**
+**The levels compose, so the surface may be wider than the notes. [agtcli]**
 Widening a tool from 3 verbs to 20 changed nothing measurable: same three calls,
 same 4/4, with `AGENT_NOTES` held byte-identical between the builds and
 realistic decoys (`schedule <berth> --on <date>`, which returns a whole day and
@@ -255,12 +255,12 @@ what you missed.
 One round on orly found: questions ran serially at 20 seconds each, and a
 truncated quote was silently completed and presented as verbatim.
 
-One round on agentis found something worse, because it looked like success. The
+One round on agtcli found something worse, because it looked like success. The
 model read `--help`, scaffolded correctly, and shipped a working tool with
 honest exit codes. It also renamed `compact` to suit its domain, **deleted the
 two truncation tests that no longer imported**, and shipped a tool that
 truncates silently. `pytest` was green and its report said so. It never ran
-`agentis check`, though the instruction to is in `--help` and printed after
+`agtcli check`, though the instruction to is in `--help` and printed after
 scaffolding.
 
 A parallel implementation of this same playbook, tested against the Hacker News
@@ -268,7 +268,7 @@ API, found a third thing worth repeating. Its scaffold told you to delete
 `guard.py` for a tool with no external effects, and `commands.py` imported it
 unconditionally, so **following the documented instruction broke the package and
 took the whole test suite down with it.** Test the path your own docs tell people
-to take. agentis imports the guard rather than vendoring it, so there is nothing
+to take. agtcli imports the guard rather than vendoring it, so there is nothing
 to delete, and a test asserts that removing the costly command leaves a
 scaffolded project green.
 
@@ -328,7 +328,7 @@ fails at import. Re-run with `--reinstall-package <name>`.
 
 ## Checklist
 
-`agentis check <path>` verifies fourteen of these by reading the project, and
+`agtcli check <path>` verifies fourteen of these by reading the project, and
 exits non-zero while any fail. The remaining nine cannot be established from
 source, so it lists them as unverified rather than counting them as passes.
 

@@ -22,8 +22,8 @@ import typer
 from rich.markup import escape
 
 from . import exits
-from .errors import AgentisError, AuthError, NotFoundError, UpstreamError
-from .errors import UsageError as AgentisUsageError
+from .errors import AgtcliError, AuthError, NotFoundError, UpstreamError
+from .errors import UsageError as AgtcliUsageError
 from .exits import INTERRUPTED, SOFTWARE_BUG, ExitCode
 from .guard import Guard, GuardNotConsulted
 from .output import Output
@@ -71,7 +71,7 @@ def costly(func: Callable) -> Callable:
             )
         return result
 
-    wrapper.__agentis_costly__ = True  # type: ignore[attr-defined]
+    wrapper.__agtcli_costly__ = True  # type: ignore[attr-defined]
     return wrapper
 
 
@@ -177,7 +177,7 @@ def build(
         # standing between it and a large bill. Kept only to refuse loudly: a
         # silent alias would preserve the hazard exactly.
         if max_legacy is not None:
-            raise AgentisUsageError(
+            raise AgtcliUsageError(
                 "--max was renamed to --max-cost because it reads as a page size",
                 remedy=(
                     "if you meant the spend cap, use --max-cost; if you wanted "
@@ -188,7 +188,7 @@ def build(
         # tool uncapped for anyone who had set it, which is the one failure a
         # spend cap exists to prevent, so refuse instead.
         if os.environ.get(f"{env_prefix}_MAX") and not os.environ.get(f"{env_prefix}_MAX_COST"):
-            raise AgentisUsageError(
+            raise AgtcliUsageError(
                 f"{env_prefix}_MAX was renamed to {env_prefix}_MAX_COST and is "
                 f"no longer read; this run would have been uncapped",
                 remedy=f"export {env_prefix}_MAX_COST instead, then unset {env_prefix}_MAX",
@@ -228,10 +228,10 @@ def run(app: typer.Typer, argv: Sequence[str] | None = None) -> int:
         out.err.print(f"[bold red]BUG in {app.info.name}:[/] {exc}")
         out.err.print("[dim]-> call guard.check(...) in that command, or drop @costly[/]")
         return SOFTWARE_BUG
-    except AgentisError as exc:
+    except AgtcliError as exc:
         return int(out.fail(exc))
     except UsageError as exc:
-        return int(out.fail(AgentisUsageError(exc.format_message())))
+        return int(out.fail(AgtcliUsageError(exc.format_message())))
     except typer.Exit as exc:
         return int(exc.exit_code)
     except typer.Abort:

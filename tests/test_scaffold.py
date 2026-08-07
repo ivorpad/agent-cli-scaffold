@@ -1,7 +1,7 @@
 """The scaffolder, and the checklist it has to satisfy.
 
 A generated project that does not build is worse than no scaffolder: it looks
-like a working start. The first real run of `agentis new` produced exactly that, a stray `src/__pkg__` in pyproject.toml built an empty wheel, installed
+like a working start. The first real run of `agtcli new` produced exactly that, a stray `src/__pkg__` in pyproject.toml built an empty wheel, installed
 cleanly, and only failed at import. These tests are that bug, pinned.
 """
 
@@ -15,8 +15,8 @@ from pathlib import Path
 
 import pytest
 
-import agentis.__main__ as scaffolder
-from agentis.checks import run_checks
+import agtcli.__main__ as scaffolder
+from agtcli.checks import run_checks
 
 ROOT = Path(__file__).resolve().parents[1]
 TOKENS = (
@@ -26,7 +26,7 @@ TOKENS = (
     "__PKG_UPPER__",
     "__DESC__",
     "__TRIGGERS__",
-    "__AGENTIS_PATH__",
+    "__AGTCLI_PATH__",
 )
 
 
@@ -35,7 +35,7 @@ def project(tmp_path_factory) -> Path:
     dest = tmp_path_factory.mktemp("scaffold")
     result = subprocess.run(
         [
-            sys.executable, "-m", "agentis", "new", "widget",
+            sys.executable, "-m", "agtcli", "new", "widget",
             "--description", "Do widget things.",
             "--triggers", "widget, do widget things",
             "--dest", str(dest),
@@ -106,7 +106,7 @@ class TestFollowingTheInstructionsLeavesItWorking:
     A parallel argparse implementation of this same playbook shipped that
     instruction alongside a `guard.py` that `commands.py` imported
     unconditionally: following the documented advice broke the package and took
-    its whole suite down. Here the guard is imported from agentis rather than
+    its whole suite down. Here the guard is imported from agtcli rather than
     vendored into the project, so there is nothing to delete and nothing to
     break. This test is what keeps that true.
     """
@@ -114,7 +114,7 @@ class TestFollowingTheInstructionsLeavesItWorking:
     def test_removing_the_costly_command_keeps_the_project_green(self, tmp_path):
         dest = tmp_path / "out"
         subprocess.run(
-            [sys.executable, "-m", "agentis", "new", "readonly",
+            [sys.executable, "-m", "agtcli", "new", "readonly",
              "-d", "Read only.", "--dest", str(dest), "--json"],
             capture_output=True, text=True, cwd=ROOT, check=True,
         )
@@ -122,7 +122,7 @@ class TestFollowingTheInstructionsLeavesItWorking:
         cli = project / "src" / "readonly" / "cli.py"
         kept, skip = [], False
         for line in cli.read_text().splitlines(keepends=True):
-            if "@agentis.costly" in line:
+            if "@agtcli.costly" in line:
                 skip = True
                 kept.pop()  # the @app.command() above it
                 continue
@@ -141,13 +141,13 @@ class TestFollowingTheInstructionsLeavesItWorking:
     def test_removing_it_without_declaring_why_is_caught(self, tmp_path):
         dest = tmp_path / "out"
         subprocess.run(
-            [sys.executable, "-m", "agentis", "new", "sloppy",
+            [sys.executable, "-m", "agtcli", "new", "sloppy",
              "-d", "Read only.", "--dest", str(dest), "--json"],
             capture_output=True, text=True, cwd=ROOT, check=True,
         )
         project = dest / "sloppy"
         cli = project / "src" / "sloppy" / "cli.py"
-        cli.write_text(cli.read_text().replace("@agentis.costly\n", ""))
+        cli.write_text(cli.read_text().replace("@agtcli.costly\n", ""))
         names = [r["name"] for r in run_checks(project) if not r["ok"] and not r["manual"]]
         assert "blast-radius-capped" in names
 
@@ -155,8 +155,8 @@ class TestFollowingTheInstructionsLeavesItWorking:
 class TestItWorksForSomeoneWhoDidNotCloneIt:
     """Every check above runs from the checkout, where template/ is a sibling.
 
-    Nobody installing this will have that. The wheel packaged `src/agentis` and
-    nothing else, so `agentis --help` worked, `agentis check` worked, and the
+    Nobody installing this will have that. The wheel packaged `src/agtcli` and
+    nothing else, so `agtcli --help` worked, `agtcli check` worked, and the
     one verb the tool exists for failed with "template missing".
     """
 
@@ -166,11 +166,11 @@ class TestItWorksForSomeoneWhoDidNotCloneIt:
             cwd=ROOT, check=True, capture_output=True,
         )
         names = zipfile.ZipFile(next(tmp_path.glob("*.whl"))).namelist()
-        assert "agentis/template/pyproject.toml" in names
-        assert any(n.startswith("agentis/template/src/__pkg__/") for n in names)
+        assert "agtcli/template/pyproject.toml" in names
+        assert any(n.startswith("agtcli/template/src/__pkg__/") for n in names)
 
     def test_the_new_project_is_pinned_at_the_commit_a_git_install_came_from(self, monkeypatch):
-        """A generated project depends on `agentis`, which is on no index.
+        """A generated project depends on `agtcli`, which is on no index.
 
         From a clone that resolves through a path pin. From `uv tool install
         git+...` there is no clone to point at, and an unpinned dependency
@@ -180,18 +180,19 @@ class TestItWorksForSomeoneWhoDidNotCloneIt:
         monkeypatch.setattr(
             scaffolder, "_direct_url",
             lambda: {
-                "url": "https://github.com/ivorpad/agentis",
+                "url": "https://github.com/ivorpad/agent-cli-scaffold",
                 "vcs_info": {"vcs": "git", "commit_id": "abc123"},
             },
         )
-        assert scaffolder._agentis_source() == (
-            'agentis = { git = "https://github.com/ivorpad/agentis", rev = "abc123" }'
+        assert scaffolder._agtcli_source() == (
+            'agent-cli-scaffold = '
+            '{ git = "https://github.com/ivorpad/agent-cli-scaffold", rev = "abc123" }'
         )
 
     def test_an_index_install_needs_no_pin_at_all(self, monkeypatch):
         monkeypatch.setattr(scaffolder, "REPO_ROOT", Path("/nonexistent"))
         monkeypatch.setattr(scaffolder, "_direct_url", dict)
-        assert scaffolder._agentis_source() is None
+        assert scaffolder._agtcli_source() is None
 
     def test_the_sources_block_is_dropped_rather_than_left_dangling(self, tmp_path, monkeypatch):
         monkeypatch.setattr(scaffolder, "REPO_ROOT", Path("/nonexistent"))
@@ -199,7 +200,7 @@ class TestItWorksForSomeoneWhoDidNotCloneIt:
         scaffolder._render(scaffolder.TEMPLATE, tmp_path / "p", "p", "One line.", "p")
         body = (tmp_path / "p" / "pyproject.toml").read_text()
         assert "[tool.uv.sources]" not in body
-        assert "__AGENTIS_PATH__" not in body
+        assert "__AGTCLI_PATH__" not in body
         import tomllib
 
         tomllib.loads(body)  # still valid TOML with the block cut out
@@ -208,7 +209,7 @@ class TestItWorksForSomeoneWhoDidNotCloneIt:
 class TestTheScaffolderRefusesBadInput:
     def test_a_name_that_is_not_importable(self, tmp_path):
         p = subprocess.run(
-            [sys.executable, "-m", "agentis", "new", "My-Tool",
+            [sys.executable, "-m", "agtcli", "new", "My-Tool",
              "-d", "x", "--dest", str(tmp_path), "--json"],
             capture_output=True, text=True, cwd=ROOT,
         )
@@ -217,7 +218,7 @@ class TestTheScaffolderRefusesBadInput:
     def test_it_will_not_overwrite_an_existing_directory(self, tmp_path):
         (tmp_path / "taken").mkdir()
         p = subprocess.run(
-            [sys.executable, "-m", "agentis", "new", "taken",
+            [sys.executable, "-m", "agtcli", "new", "taken",
              "-d", "x", "--dest", str(tmp_path), "--json"],
             capture_output=True, text=True, cwd=ROOT,
         )
@@ -245,7 +246,7 @@ class TestTheCheckerIsHonest:
     def test_it_catches_the_composition_that_marks_uncut_values(self, tmp_path):
         result = self._truncation(
             tmp_path,
-            "from agentis import elide, mark_truncation\n"
+            "from agtcli import elide, mark_truncation\n"
             "def compact(r):\n"
             "    return mark_truncation(elide(r['x'], 600))\n",
         )
@@ -255,13 +256,13 @@ class TestTheCheckerIsHonest:
     def test_it_does_not_flag_a_docstring_that_warns_against_it(self, tmp_path):
         """The false positive this check shipped with for one commit.
 
-        agentis' own source discusses `mark_truncation(elide(...))` in order to
+        agtcli' own source discusses `mark_truncation(elide(...))` in order to
         tell people not to write it, and a substring match read the warning as
         the offence, failing the very files that document the rule.
         """
         result = self._truncation(
             tmp_path,
-            "from agentis import trim\n"
+            "from agtcli import trim\n"
             "def compact(r):\n"
             '    """Use trim, never mark_truncation(elide(v, n)), see its docs."""\n'
             "    return trim(r['x'], 600)\n",
@@ -271,7 +272,7 @@ class TestTheCheckerIsHonest:
     def test_trim_alone_counts_as_marking_cuts(self, tmp_path):
         result = self._truncation(
             tmp_path,
-            "from agentis import trim\ndef compact(r):\n    return trim(r['x'], 600)\n",
+            "from agtcli import trim\ndef compact(r):\n    return trim(r['x'], 600)\n",
         )
         assert result["ok"] is True
 
@@ -296,7 +297,7 @@ class TestTheCheckerIsHonest:
     def test_it_catches_the_composition_written_over_two_lines(self, tmp_path):
         result = self._truncation(
             tmp_path,
-            "from agentis import elide, mark_truncation\n"
+            "from agtcli import elide, mark_truncation\n"
             "def compact(r):\n"
             "    v = elide(r['x'], 600)\n"
             "    return mark_truncation(v)\n",
@@ -307,7 +308,7 @@ class TestTheCheckerIsHonest:
     def test_it_catches_the_composition_behind_a_method_call(self, tmp_path):
         result = self._truncation(
             tmp_path,
-            "from agentis import elide, mark_truncation\n"
+            "from agtcli import elide, mark_truncation\n"
             "def compact(r):\n"
             "    return mark_truncation(elide(r['x'], 600).strip())\n",
         )
@@ -321,7 +322,7 @@ class TestTheCheckerIsHonest:
         """
         result = self._truncation(
             tmp_path,
-            "from agentis import elide, mark_truncation\n"
+            "from agtcli import elide, mark_truncation\n"
             "def compact(r): return mark_truncation(elide(r['x'], 600)) if(\n",
         )
         assert result["ok"] is False

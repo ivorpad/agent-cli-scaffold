@@ -1,4 +1,4 @@
-"""agentis, the parts of an agent-facing CLI that should never be retyped.
+"""agtcli, the parts of an agent-facing CLI that should never be retyped.
 
 Import these instead of copying them. A contract that lives in five projects as
 five copies is five things that drift; here a fix reaches every tool that
@@ -9,7 +9,7 @@ The rules themselves, and the incident behind each, are in PLAYBOOK.md.
 
 from .app import Session, build, costly, main_for, run
 from .errors import (
-    AgentisError,
+    AgtcliError,
     AuthError,
     NotFoundError,
     RefusedError,
@@ -26,7 +26,7 @@ from .truncate import elide, is_marked, mark_truncation, trim
 __version__ = "0.1.0"
 
 __all__ = [
-    "AgentisError",
+    "AgtcliError",
     "AuthError",
     "ExitCode",
     "Guard",

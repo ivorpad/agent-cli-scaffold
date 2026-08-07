@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import sys
 
-from agentis import AuthError, RefusedError, trim
+from agtcli import AuthError, RefusedError, trim
 
 from . import api
 
@@ -77,7 +77,7 @@ def auth(session, *, paste: bool, status: bool) -> None:
         )
     # Validate before saving: a credential that saves but does not work fails
     # later, somewhere less obvious.
-    from agentis import write_atomic
+    from agtcli import write_atomic
 
     write_atomic(session.state / "credentials", header)
     api.request(session, "GET", "/me")

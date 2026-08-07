@@ -1,5 +1,5 @@
 ---
-name: agentis
+name: agtcli
 description: >-
   Build a CLI that AI agents can actually drive, or audit one before shipping.
   Invoke for: build a CLI for X, make a tool for agents, wrap this API or website
@@ -8,23 +8,23 @@ description: >-
   konpy and xcodebuildmcp-cli.
 ---
 
-# agentis
+# agtcli
 
 Run the CLI. It documents itself, including the build order and what to edit.
 
 ```bash
-agentis --help
+agtcli --help
 ```
 
 Build one, then replace the API layer. The scaffold starts from a passing
 checklist rather than working towards one:
 
 ```bash
-agentis new <name> --description "One line." --triggers "phrases users type"
-agentis check <name>          # exits non-zero while anything fails
+agtcli new <name> --description "One line." --triggers "phrases users type"
+agtcli check <name>          # exits non-zero while anything fails
 ```
 
-`agentis check` reports what it cannot verify by reading source as unverified,
+`agtcli check` reports what it cannot verify by reading source as unverified,
 never as passing. Work those by hand.
 
 Reversing a website into a client: read `references/derivation.md` first. It has

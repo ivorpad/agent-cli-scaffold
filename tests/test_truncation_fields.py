@@ -15,7 +15,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from agentis.truncate import TRUNCATION_MARK, annotate_cuts, elide, is_cut
+from agtcli.truncate import TRUNCATION_MARK, annotate_cuts, elide, is_cut
 
 FIXTURE = Path(__file__).parent / "fixture_cli.py"
 

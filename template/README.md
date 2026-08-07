@@ -72,13 +72,14 @@ stderr.
 ```bash
 uv sync
 uv run pytest -q
-agentis check .        # exits non-zero while anything fails
+agtcli check .        # exits non-zero while anything fails
 ```
 
-`pyproject.toml` points `agentis` at an absolute path on the machine that
-scaffolded this, because agentis is not published yet. Moving or renaming that
-directory breaks `uv sync` here. Fix the path in `[tool.uv.sources]`, or drop
-that section once agentis is on an index.
+`pyproject.toml` points `agent-cli-scaffold` (the distribution behind the
+`agtcli` you import) at an absolute path on the machine that scaffolded this,
+because it is not published yet. Moving or renaming that directory breaks `uv
+sync` here. Fix the path in `[tool.uv.sources]`, or drop that section once it
+is on an index.
 
 Before shipping, work the checklist, and run the dumb-subagent test: a weak
 model, a vague prompt that does not name this tool, and verify what it reports

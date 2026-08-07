@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import typer
 
-import agentis
-from agentis import Session
+import agtcli
+from agtcli import Session
 
 NOTES = """\
 examples:
@@ -23,7 +23,7 @@ if you are an agent, this part matters:
   * A quote marked "[... truncated]" is cut. Do not complete it.
 """
 
-app = agentis.build("fixture", help="Contract fixture.", notes=NOTES, unit="EUR")
+app = agtcli.build("fixture", help="Contract fixture.", notes=NOTES, unit="EUR")
 
 
 @app.command()
@@ -32,17 +32,17 @@ def get(ctx: typer.Context, id: str) -> None:
     s = Session.get(ctx)
     s.out.note("looking it up...")  # must never reach stdout
     if id == "missing":
-        raise agentis.NotFoundError(f"no such id: {id}")
+        raise agtcli.NotFoundError(f"no such id: {id}")
     if id == "slow":
-        raise agentis.TimeoutedError("gave up waiting")
+        raise agtcli.TimeoutedError("gave up waiting")
     if id == "locked":
-        raise agentis.AuthError("session rejected")
+        raise agtcli.AuthError("session rejected")
     if id == "flaky":
-        raise agentis.UpstreamError("connection reset")
+        raise agtcli.UpstreamError("connection reset")
     record = {"id": id, "quote": "backup jobs at specifi", "junk": "x" * 400}
     s.out.emit(
         record,
-        compact=lambda r: {"id": r["id"], "quote": agentis.mark_truncation(r["quote"])},
+        compact=lambda r: {"id": r["id"], "quote": agtcli.mark_truncation(r["quote"])},
     )
 
 
@@ -62,19 +62,19 @@ def cut(ctx: typer.Context) -> None:
             "repaired by the crew before the first lift."
         ),
     }
-    s.out.emit(record, compact=lambda r: {"id": r["id"], "excerpt": agentis.elide(r["excerpt"], 60)})
+    s.out.emit(record, compact=lambda r: {"id": r["id"], "excerpt": agtcli.elide(r["excerpt"], 60)})
 
 
 @app.command()
 def capped(ctx: typer.Context) -> None:
     """Emit a record the *source* already truncated, so --raw cannot undo it."""
     s = Session.get(ctx)
-    record = {"id": "pc-1152", "excerpt": agentis.elide("word " * 90, 60)}
+    record = {"id": "pc-1152", "excerpt": agtcli.elide("word " * 90, 60)}
     s.out.emit(record, compact=lambda r: r)
 
 
 @app.command()
-@agentis.costly
+@agtcli.costly
 def spend(ctx: typer.Context, amount: float) -> None:
     """Spend money, subject to the cap."""
     s = Session.get(ctx)
@@ -83,7 +83,7 @@ def spend(ctx: typer.Context, amount: float) -> None:
 
 
 @app.command()
-@agentis.costly
+@agtcli.costly
 def blind(ctx: typer.Context) -> None:
     """Spend an amount it cannot determine, must fail closed under a cap."""
     s = Session.get(ctx)
@@ -93,18 +93,18 @@ def blind(ctx: typer.Context) -> None:
 
 @app.command()
 def report(ctx: typer.Context) -> None:
-    """Emit a result and then fail, the way `agentis check` does."""
+    """Emit a result and then fail, the way `agtcli check` does."""
     s = Session.get(ctx)
     s.out.emit({"results": [1, 2, 3], "failed": 1})
-    raise agentis.UpstreamError("1 check failed")
+    raise agtcli.UpstreamError("1 check failed")
 
 
 @app.command()
-@agentis.costly
+@agtcli.costly
 def sloppy(ctx: typer.Context) -> None:
     """Deliberately forgets the guard. Should be caught as a CLI bug."""
     Session.get(ctx).out.emit({"ok": True})
 
 
 if __name__ == "__main__":
-    raise SystemExit(agentis.run(app))
+    raise SystemExit(agtcli.run(app))

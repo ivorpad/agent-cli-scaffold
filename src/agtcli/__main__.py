@@ -1,6 +1,6 @@
-"""The `agentis` command: scaffold a CLI, then audit it.
+"""The `agtcli` command: scaffold a CLI, then audit it.
 
-Built with agentis, on purpose. A framework whose own CLI does not follow its
+Built with agtcli, on purpose. A framework whose own CLI does not follow its
 contract is advertising, not a contract.
 """
 
@@ -13,11 +13,16 @@ from pathlib import Path
 
 import typer
 
-import agentis
-from agentis import Session
-from agentis.checks import CHECKS, run_checks
+import agtcli
+from agtcli import Session
+from agtcli.checks import CHECKS, run_checks
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+
+#: The name on an index, which is not the name you import. A dependency, a
+#: `[tool.uv.sources]` key and `importlib.metadata` all want this one; every
+#: `import` wants `agtcli`.
+DIST = "agent-cli-scaffold"
 
 #: Installed first, checkout second. The wheel force-includes `template/` next
 #: to this module; `parents[2]/template` only exists when running from a clone.
@@ -29,10 +34,10 @@ NAME_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 AGENT_NOTES = """\
 examples:
 
-  agentis new mytool --description "One line." --triggers "what users type"
-  agentis check ./mytool           audit a project against the checklist
-  agentis check ./mytool --json    machine-readable, one object per check
-  agentis rules                    the checklist itself, with nothing else
+  agtcli new mytool --description "One line." --triggers "what users type"
+  agtcli check ./mytool           audit a project against the checklist
+  agtcli check ./mytool --json    machine-readable, one object per check
+  agtcli rules                    the checklist itself, with nothing else
 
 what `new` gives you:
 
@@ -52,7 +57,7 @@ then, in order:
 `check` exits 1 while anything is still failing, so it works in CI.
 """
 
-app = agentis.build("agentis", help="Build CLIs an agent can drive.", notes=AGENT_NOTES)
+app = agtcli.build("agtcli", help="Build CLIs an agent can drive.", notes=AGENT_NOTES)
 
 
 @app.command()
@@ -68,26 +73,26 @@ def new(
     """Scaffold a new agent-facing CLI."""
     session = Session.get(ctx)
     if not NAME_RE.match(name):
-        raise agentis.UsageError(
+        raise agtcli.UsageError(
             f"{name!r} is not usable as a Python package name",
             remedy="use lowercase letters, digits and underscores; start with a letter",
         )
     target = (dest / name).resolve()
     if target.exists():
-        raise agentis.UsageError(
+        raise agtcli.UsageError(
             f"{target} already exists",
             remedy="pick another name or --dest, or remove that directory yourself",
         )
     if not TEMPLATE.is_dir():
-        raise agentis.NotFoundError(f"template missing at {TEMPLATE}")
+        raise agtcli.NotFoundError(f"template missing at {TEMPLATE}")
 
     # `--dest` defaults to the working directory, and `uv run --directory
-    # <agentis> agentis new ...` makes that the agentis checkout. Measured: a
+    # <agtcli> agtcli new ...` makes that the agtcli checkout. Measured: a
     # weak model did exactly that, scaffolded into the framework's own tree,
     # then moved it by hand. Say so rather than let it look intentional.
     if REPO_ROOT in target.parents:
         session.out.note(
-            f"[yellow]note:[/] creating {name} inside the agentis checkout at "
+            f"[yellow]note:[/] creating {name} inside the agtcli checkout at "
             f"{REPO_ROOT}.\nPass --dest to put it somewhere else."
         )
 
@@ -101,7 +106,7 @@ def new(
         f"  cd {target} && uv sync && uv run pytest -q\n"
         f"  uv tool install --editable . && {name} --help\n"
         f"  ln -s {target / 'skill'} ~/.claude/skills/{name}\n"
-        f"\nThen replace src/{name}/api.py. Run [bold]agentis check {target}[/] "
+        f"\nThen replace src/{name}/api.py. Run [bold]agtcli check {target}[/] "
         f"before you ship."
     )
 
@@ -133,9 +138,9 @@ def check(
     )
 
     if failed:
-        raise agentis.UpstreamError(
+        raise agtcli.UpstreamError(
             f"{len(failed)} check(s) failed",
-            remedy="fix each ✗ above, then re-run agentis check",
+            remedy="fix each ✗ above, then re-run agtcli check",
         )
 
 
@@ -149,11 +154,11 @@ def rules(ctx: typer.Context) -> None:
 
 
 def _direct_url() -> dict:
-    """PEP 610: where this agentis was installed from. Empty when from an index."""
+    """PEP 610: where this agtcli was installed from. Empty when from an index."""
     try:
         from importlib.metadata import Distribution
 
-        raw = Distribution.from_name("agentis").read_text("direct_url.json")
+        raw = Distribution.from_name(DIST).read_text("direct_url.json")
     except Exception:  # not installed, or metadata we cannot read
         return {}
     try:
@@ -162,21 +167,21 @@ def _direct_url() -> dict:
         return {}
 
 
-def _agentis_source() -> str | None:
+def _agtcli_source() -> str | None:
     """The `[tool.uv.sources]` line a generated project needs, or None.
 
-    A generated project depends on `agentis`, and that name resolves on its own
-    only when this agentis came from an index. From a clone it needs the local
-    path; from `uv tool install git+...` it needs that same URL and commit, or
-    `uv sync` in the new project looks for a package published nowhere and the
-    scaffold's first instruction fails.
+    A generated project depends on `agent-cli-scaffold`, and that name resolves
+    on its own only when this copy came from an index. From a clone it needs the
+    local path; from `uv tool install git+...` it needs that same URL and
+    commit, or `uv sync` in the new project looks for a package published
+    nowhere and the scaffold's first instruction fails.
     """
     if (REPO_ROOT / "pyproject.toml").exists():
-        return f'agentis = {{ path = "{REPO_ROOT}", editable = true }}'
+        return f'{DIST} = {{ path = "{REPO_ROOT}", editable = true }}'
     vcs = _direct_url().get("vcs_info") or {}
     if vcs.get("vcs") == "git":
         rev = vcs.get("commit_id") or vcs.get("requested_revision")
-        return f'agentis = {{ git = "{_direct_url()["url"]}"' + (
+        return f'{DIST} = {{ git = "{_direct_url()["url"]}"' + (
             f', rev = "{rev}" }}' if rev else " }"
         )
     return None
@@ -184,7 +189,7 @@ def _agentis_source() -> str | None:
 
 def _render(src: Path, dst: Path, name: str, description: str, triggers: str) -> list[str]:
     """Copy the template, substituting tokens in paths and contents."""
-    uv_source = _agentis_source()
+    uv_source = _agtcli_source()
     tokens = {
         "__PKG__": name,
         # Also substituted in file *contents*, not just paths: a stray
@@ -199,7 +204,7 @@ def _render(src: Path, dst: Path, name: str, description: str, triggers: str) ->
         "__PKG_UPPER__": name.upper().replace("-", "_"),
         "__DESC__": description,
         "__TRIGGERS__": triggers or f"{name}, run {name}",
-        "__AGENTIS_PATH__": str(REPO_ROOT),
+        "__AGTCLI_PATH__": str(REPO_ROOT),
     }
     written: list[str] = []
     for source in sorted(src.rglob("*")):
@@ -214,7 +219,7 @@ def _render(src: Path, dst: Path, name: str, description: str, triggers: str) ->
         body = source.read_text()
         for token, value in tokens.items():
             body = body.replace(token, value)
-        # Point the new project's `agentis` at wherever this one came from. A
+        # Point the new project's `agtcli` at wherever this one came from. A
         # lambda replacement because the path is Windows-backslashed there and
         # re.sub reads `\g` in a replacement string.
         block = f"\n[tool.uv.sources]\n{uv_source}\n" if uv_source else "\n"
@@ -225,7 +230,7 @@ def _render(src: Path, dst: Path, name: str, description: str, triggers: str) ->
     return written
 
 
-main = agentis.main_for(app)
+main = agtcli.main_for(app)
 
 if __name__ == "__main__":
     main()

@@ -1,6 +1,6 @@
 """Command surface for __PKG__.
 
-AGENT_NOTES is the tool-specific half of `--help`. agentis appends the
+AGENT_NOTES is the tool-specific half of `--help`. agtcli appends the
 exit-code table, so do not write one here, it would be a second copy of a fact
 that already has a home, and the two would drift.
 
@@ -12,8 +12,8 @@ from __future__ import annotations
 
 import typer
 
-import agentis
-from agentis import Session
+import agtcli
+from agtcli import Session
 
 from . import commands
 
@@ -43,7 +43,7 @@ with --json, stdout is only ever JSON, errors included; everything else is
 stderr.
 """
 
-app = agentis.build(
+app = agtcli.build(
     "__PKG__",
     help="__DESC__",
     notes=AGENT_NOTES,
@@ -83,9 +83,9 @@ def auth(
 
 # Delete this command if the tool cannot cause an external effect. If you keep
 # any command that spends, sends, deletes or hits a metered API, keep @costly on
-# it: agentis then fails the command if it ever runs without consulting a limit.
+# it: agtcli then fails the command if it ever runs without consulting a limit.
 @app.command()
-@agentis.costly
+@agtcli.costly
 def submit(
     ctx: typer.Context,
     id: str = typer.Argument(..., help="what to submit"),
@@ -95,4 +95,4 @@ def submit(
     commands.submit(Session.get(ctx), id, confirmed=yes)
 
 
-main = agentis.main_for(app)
+main = agtcli.main_for(app)
