@@ -15,7 +15,7 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v9
+      - uses: astral-sh/setup-uv@v9.0.0
       - run: uv build
       # The wheel has to carry template/, or `agtcli new` fails for everyone
       # who installs it. Tested in tests/test_scaffold.py; asserted again here
