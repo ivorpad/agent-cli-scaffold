@@ -6,6 +6,7 @@ contract is advertising, not a contract.
 
 from __future__ import annotations
 
+import json
 import re
 import shutil
 from pathlib import Path
@@ -16,8 +17,12 @@ import agentis
 from agentis import Session
 from agentis.checks import CHECKS, run_checks
 
-TEMPLATE = Path(__file__).resolve().parents[2] / "template"
 REPO_ROOT = Path(__file__).resolve().parents[2]
+
+#: Installed first, checkout second. The wheel force-includes `template/` next
+#: to this module; `parents[2]/template` only exists when running from a clone.
+_PACKAGED = Path(__file__).resolve().parent / "template"
+TEMPLATE = _PACKAGED if _PACKAGED.is_dir() else REPO_ROOT / "template"
 
 NAME_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 
@@ -143,9 +148,43 @@ def rules(ctx: typer.Context) -> None:
     )
 
 
+def _direct_url() -> dict:
+    """PEP 610: where this agentis was installed from. Empty when from an index."""
+    try:
+        from importlib.metadata import Distribution
+
+        raw = Distribution.from_name("agentis").read_text("direct_url.json")
+    except Exception:  # not installed, or metadata we cannot read
+        return {}
+    try:
+        return json.loads(raw) if raw else {}
+    except ValueError:
+        return {}
+
+
+def _agentis_source() -> str | None:
+    """The `[tool.uv.sources]` line a generated project needs, or None.
+
+    A generated project depends on `agentis`, and that name resolves on its own
+    only when this agentis came from an index. From a clone it needs the local
+    path; from `uv tool install git+...` it needs that same URL and commit, or
+    `uv sync` in the new project looks for a package published nowhere and the
+    scaffold's first instruction fails.
+    """
+    if (REPO_ROOT / "pyproject.toml").exists():
+        return f'agentis = {{ path = "{REPO_ROOT}", editable = true }}'
+    vcs = _direct_url().get("vcs_info") or {}
+    if vcs.get("vcs") == "git":
+        rev = vcs.get("commit_id") or vcs.get("requested_revision")
+        return f'agentis = {{ git = "{_direct_url()["url"]}"' + (
+            f', rev = "{rev}" }}' if rev else " }"
+        )
+    return None
+
+
 def _render(src: Path, dst: Path, name: str, description: str, triggers: str) -> list[str]:
     """Copy the template, substituting tokens in paths and contents."""
-    editable = (REPO_ROOT / "pyproject.toml").exists()
+    uv_source = _agentis_source()
     tokens = {
         "__PKG__": name,
         # Also substituted in file *contents*, not just paths: a stray
@@ -175,9 +214,11 @@ def _render(src: Path, dst: Path, name: str, description: str, triggers: str) ->
         body = source.read_text()
         for token, value in tokens.items():
             body = body.replace(token, value)
-        if not editable:
-            # Installed from a wheel: there is no local path to point uv at.
-            body = re.sub(r"\n\[tool\.uv\.sources\][^\[]*", "\n", body)
+        # Point the new project's `agentis` at wherever this one came from. A
+        # lambda replacement because the path is Windows-backslashed there and
+        # re.sub reads `\g` in a replacement string.
+        block = f"\n[tool.uv.sources]\n{uv_source}\n" if uv_source else "\n"
+        body = re.sub(r"\n\[tool\.uv\.sources\][^\[]*", lambda _: block, body)
         out.write_text(body)
         written.append(relative)
     shutil.copystat(src, dst)

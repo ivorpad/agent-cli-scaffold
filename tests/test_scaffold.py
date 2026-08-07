@@ -10,10 +10,12 @@ from __future__ import annotations
 import re
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 import pytest
 
+import agentis.__main__ as scaffolder
 from agentis.checks import run_checks
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -148,6 +150,59 @@ class TestFollowingTheInstructionsLeavesItWorking:
         cli.write_text(cli.read_text().replace("@agentis.costly\n", ""))
         names = [r["name"] for r in run_checks(project) if not r["ok"] and not r["manual"]]
         assert "blast-radius-capped" in names
+
+
+class TestItWorksForSomeoneWhoDidNotCloneIt:
+    """Every check above runs from the checkout, where template/ is a sibling.
+
+    Nobody installing this will have that. The wheel packaged `src/agentis` and
+    nothing else, so `agentis --help` worked, `agentis check` worked, and the
+    one verb the tool exists for failed with "template missing".
+    """
+
+    def test_the_template_ships_inside_the_wheel(self, tmp_path):
+        subprocess.run(
+            ["uv", "build", "--wheel", "--out-dir", str(tmp_path)],
+            cwd=ROOT, check=True, capture_output=True,
+        )
+        names = zipfile.ZipFile(next(tmp_path.glob("*.whl"))).namelist()
+        assert "agentis/template/pyproject.toml" in names
+        assert any(n.startswith("agentis/template/src/__pkg__/") for n in names)
+
+    def test_the_new_project_is_pinned_at_the_commit_a_git_install_came_from(self, monkeypatch):
+        """A generated project depends on `agentis`, which is on no index.
+
+        From a clone that resolves through a path pin. From `uv tool install
+        git+...` there is no clone to point at, and an unpinned dependency
+        makes the scaffold's own first instruction, `uv sync`, fail.
+        """
+        monkeypatch.setattr(scaffolder, "REPO_ROOT", Path("/nonexistent"))
+        monkeypatch.setattr(
+            scaffolder, "_direct_url",
+            lambda: {
+                "url": "https://github.com/ivorpad/agentis",
+                "vcs_info": {"vcs": "git", "commit_id": "abc123"},
+            },
+        )
+        assert scaffolder._agentis_source() == (
+            'agentis = { git = "https://github.com/ivorpad/agentis", rev = "abc123" }'
+        )
+
+    def test_an_index_install_needs_no_pin_at_all(self, monkeypatch):
+        monkeypatch.setattr(scaffolder, "REPO_ROOT", Path("/nonexistent"))
+        monkeypatch.setattr(scaffolder, "_direct_url", dict)
+        assert scaffolder._agentis_source() is None
+
+    def test_the_sources_block_is_dropped_rather_than_left_dangling(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(scaffolder, "REPO_ROOT", Path("/nonexistent"))
+        monkeypatch.setattr(scaffolder, "_direct_url", dict)
+        scaffolder._render(scaffolder.TEMPLATE, tmp_path / "p", "p", "One line.", "p")
+        body = (tmp_path / "p" / "pyproject.toml").read_text()
+        assert "[tool.uv.sources]" not in body
+        assert "__AGENTIS_PATH__" not in body
+        import tomllib
+
+        tomllib.loads(body)  # still valid TOML with the block cut out
 
 
 class TestTheScaffolderRefusesBadInput:

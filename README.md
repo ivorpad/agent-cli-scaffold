@@ -1,5 +1,7 @@
 # agentis
 
+[![ci](https://github.com/ivorpad/agentis/actions/workflows/ci.yml/badge.svg)](https://github.com/ivorpad/agentis/actions/workflows/ci.yml)
+
 Build CLIs an agent can actually drive. A runtime you import, a scaffold that
 generates a working tool, and a checklist that runs.
 
@@ -19,10 +21,20 @@ half that is still yours.
 ## Install
 
 ```bash
-uv sync
-uv tool install --editable .
+uv tool install git+https://github.com/ivorpad/agentis
 agentis --help
 ```
+
+From a clone instead, which is what you want if you are changing the contract:
+
+```bash
+uv sync && uv tool install --editable .
+```
+
+Either works. A generated project depends on `agentis`, and `agentis new` pins
+that dependency at wherever this copy came from: the local path from a clone,
+the same commit from a git install. So a project scaffolded from your clone
+builds on your machine and nowhere else until agentis is on an index.
 
 ## Recipes
 
@@ -31,7 +43,7 @@ agentis --help
 ```bash
 agentis new hansard --description "Search UK Hansard debates." \
                     --triggers "hansard, what did parliament say about X"
-cd hansard && uv sync && uv run pytest -q     # 12 passing
+cd hansard && uv sync && uv run pytest -q     # 14 passing
 uv tool install --editable . && hansard --help
 ```
 
@@ -60,7 +72,7 @@ agentis check . --json | jq -e '.failed == 0'
 agentis rules --json | jq -r '.[] | select(.name=="truncation-marked") | .why'
 ```
 
-Fourteen items are checked by reading the project. Seven cannot be, so they are
+Fifteen items are checked by reading the project. Nine cannot be, so they are
 reported as unverified rather than counted as passes.
 
 ```console
@@ -72,7 +84,7 @@ $ agentis check ./hansard
   ...
   ? dumb-subagent-test-run: the only step that reliably finds what you missed
 
-7 item(s) cannot be checked mechanically; verify them yourself.
+9 item(s) cannot be checked mechanically; verify them yourself.
 ```
 
 ## What you import
@@ -102,7 +114,8 @@ main = agentis.main_for(app)
 | `build` / `run` / `main_for` | a Typer app wired to the contract; one place decides every exit code |
 | `ExitCode` | `0` ok, `1` retryable, `2` usage, `3` not-found, `4` auth, `5` timeout, `6` refused. The `--help` table is generated from this enum, so it cannot drift |
 | `Output` | compact by default, `--raw` for everything, and under `--json` stdout carries JSON and nothing else |
-| `mark_truncation` / `elide` | a cut value says so, and says how much is missing |
+| `trim` | cut a value yourself; the result says how much is missing. The one to reach for |
+| `mark_truncation` / `elide` | the halves of `trim`. `mark_truncation` alone is for text *somebody else* cut, where the last character is the only evidence; wrapping your own `elide` in it marks whole values as truncated |
 | `write_atomic` / `write_json` | mkstemp plus `os.replace`, `0600`, because agents run in parallel |
 | `Guard` / `@costly` | a cap by flag, env or config that fails closed, and raises if a costly command never consults it |
 | `Config` | pydantic-settings with the precedence the right way round: flag, then env, then file |

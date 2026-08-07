@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```bash
 uv sync                                   # install; add --reinstall-package agentis if imports fail
-uv run pytest -q                          # whole suite (73 tests)
+uv run pytest -q                          # whole suite (106 tests)
 uv run pytest -q tests/test_contract.py   # one file
 uv run pytest -q -k "guard"               # one group
 uv run pytest -q tests/test_contract.py::TestGuard::test_fails_closed_when_the_total_is_unknown
@@ -79,9 +79,16 @@ verify reads as all-clear when it means "I did not look".
 matter: a stray `src/__pkg__` in `pyproject.toml` once built an empty wheel.
 `tests/test_scaffold.py` asserts no token survives.
 
-Generated projects pin `agentis` by absolute path in `[tool.uv.sources]`, since
-it is not on an index. Moving this repo breaks `uv sync` in every project made
-from it.
+`template/` has to travel inside the wheel. It is force-included at
+`agentis/template`, and `TEMPLATE` resolves there first, falling back to the
+sibling directory that only exists in a clone. The wheel shipped without it
+once, which made `agentis --help` and `agentis check` work and `agentis new`
+fail for everyone who had not cloned the repo.
+
+`_agentis_source()` decides what a generated project pins `agentis` to, because
+that name resolves on its own only from an index: a path pin from a clone, the
+same URL and commit from a git install, nothing at all otherwise. So a project
+scaffolded from a clone breaks the moment this repo moves.
 
 The generated test suite calls `run_checks()` on itself, so `pytest` fails when
 someone strips a safety property while adapting the scaffold. That is deliberate:
