@@ -24,7 +24,7 @@ half that is still yours.
 ## Install
 
 ```bash
-uv tool install git+https://github.com/ivorpad/agent-cli-scaffold
+pip install agent-cli-scaffold     # or: uv tool install agent-cli-scaffold
 agtcli --help
 ```
 
@@ -34,10 +34,12 @@ From a clone instead, which is what you want if you are changing the contract:
 uv sync && uv tool install --editable .
 ```
 
-Either works. A generated project depends on `agent-cli-scaffold`, and `agtcli
-new` pins that dependency at wherever this copy came from: the local path from
-a clone, the same commit from a git install. So a project scaffolded from your
-clone builds on your machine and nowhere else until this is on an index.
+Either works, and the difference shows up in what you scaffold. A generated
+project depends on `agent-cli-scaffold`, and `agtcli new` pins that dependency
+at wherever this copy came from: nothing to pin from an index, the local path
+from a clone, the same commit from a git install. So a project scaffolded by
+the released `agtcli` builds anywhere; one scaffolded from your clone builds
+where that clone is.
 
 ## Recipes
 

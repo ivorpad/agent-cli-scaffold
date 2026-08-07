@@ -75,11 +75,11 @@ uv run pytest -q
 agtcli check .        # exits non-zero while anything fails
 ```
 
-`pyproject.toml` points `agent-cli-scaffold` (the distribution behind the
-`agtcli` you import) at an absolute path on the machine that scaffolded this,
-because it is not published yet. Moving or renaming that directory breaks `uv
-sync` here. Fix the path in `[tool.uv.sources]`, or drop that section once it
-is on an index.
+`agent-cli-scaffold` (the distribution behind the `agtcli` you import) comes
+from PyPI unless `pyproject.toml` has a `[tool.uv.sources]` section. If it has
+one, the `agtcli` that scaffolded this was a clone or a git install and the pin
+points back at it, so moving that directory breaks `uv sync` here. Delete the
+section to take the released version instead.
 
 Before shipping, work the checklist, and run the dumb-subagent test: a weak
 model, a vague prompt that does not name this tool, and verify what it reports
