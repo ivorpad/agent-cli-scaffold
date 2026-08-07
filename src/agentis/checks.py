@@ -30,11 +30,20 @@ class Check:
     fn: Callable[[Path], tuple[bool, str]] | None = field(default=None, repr=False)
 
 
-def _sources(root: Path) -> str:
-    """Every Python source in the project, concatenated. Crude and sufficient."""
+def _source_paths(root: Path) -> list[Path]:
     src = root / "src"
-    files = sorted(src.rglob("*.py")) if src.is_dir() else sorted(root.glob("*.py"))
-    return "\n".join(f.read_text(errors="replace") for f in files)
+    return sorted(src.rglob("*.py")) if src.is_dir() else sorted(root.glob("*.py"))
+
+
+def _sources(root: Path) -> str:
+    """Every Python source in the project, concatenated. Crude and sufficient.
+
+    Concatenated text is fine for presence checks. Anything that has to tell a
+    call from a mention of one parses per file instead, via `_source_paths`:
+    the concatenation is not valid Python, several `from __future__` imports
+    cannot share a module.
+    """
+    return "\n".join(f.read_text(errors="replace") for f in _source_paths(root))
 
 
 def _skill(root: Path) -> Path | None:
@@ -97,11 +106,105 @@ def _compact_default(root: Path) -> tuple[bool, str]:
     return True, "a compact view exists; --raw is the escape hatch"
 
 
+def _called_name(node: ast.Call) -> str | None:
+    func = node.func
+    if isinstance(func, ast.Name):
+        return func.id
+    if isinstance(func, ast.Attribute):
+        return func.attr
+    return None
+
+
+#: Calling any of these is what counts as marking a cut. `annotate_cuts` is
+#: here because it is the disclosure step, not a cutter.
+_TRUNCATION_HELPERS = {"trim", "elide", "mark_truncation", "annotate_cuts"}
+
+
+@dataclass(frozen=True)
+class _TruncationScan:
+    unparsed: list[str]
+    wrapped: list[str]
+    marks: bool
+
+
+def _elide_aliases(tree: ast.AST) -> set[str]:
+    """Names bound directly to an `elide(...)` result.
+
+    `v = elide(x, 600)` on one line and `mark_truncation(v)` on the next is the
+    same composition as the nested spelling, and a check that only looked at
+    `args[0]` passed it. Module-wide rather than per-scope: a name that holds an
+    elided value anywhere in a file is worth flagging wherever it is marked.
+    """
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        value = getattr(node, "value", None)
+        if not isinstance(value, ast.Call) or _called_name(value) != "elide":
+            continue
+        targets = node.targets if isinstance(node, ast.Assign) else [getattr(node, "target", None)]
+        names.update(t.id for t in targets if isinstance(t, ast.Name))
+    return names
+
+
+def _wraps_elide(call: ast.Call, aliases: set[str]) -> bool:
+    """Whether an elided value reaches this call, however it is spelled.
+
+    The whole argument subtree, not one position: `mark_truncation(elide(x, n)
+    .strip())` and `mark_truncation(quote=elide(x, n))` are the same mistake.
+    """
+    for arg in [*call.args, *(kw.value for kw in call.keywords)]:
+        for node in ast.walk(arg):
+            if isinstance(node, ast.Call) and _called_name(node) == "elide":
+                return True
+            if isinstance(node, ast.Name) and node.id in aliases:
+                return True
+    return False
+
+
+def _scan_truncation(root: Path) -> _TruncationScan:
+    """Parsed, never grepped, in both directions.
+
+    The words appear in agentis' own docstrings warning against the composition,
+    so a substring match flagged the warning as the offence. The pass half has
+    the same flaw pointing the other way, and it is the more dangerous one: the
+    scaffold ships `mark_truncation(elide(...))` in a docstring telling you not
+    to write it, and that prose alone satisfied a grep. A project that deleted
+    its truncation entirely was reported as marking cuts.
+    """
+    unparsed: list[str] = []
+    wrapped: list[str] = []
+    marks = False
+    for path in _source_paths(root):
+        try:
+            tree = ast.parse(path.read_text(errors="replace"))
+        except (SyntaxError, ValueError):
+            unparsed.append(path.name)
+            continue
+        aliases = _elide_aliases(tree)
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            name = _called_name(node)
+            if name in _TRUNCATION_HELPERS:
+                marks = True
+            if name == "mark_truncation" and _wraps_elide(node, aliases):
+                wrapped.append(path.name)
+    return _TruncationScan(unparsed, sorted(set(wrapped)), marks)
+
+
 def _truncation_marked(root: Path) -> tuple[bool, str]:
-    src = _sources(root)
-    if "mark_truncation" in src or "elide" in src:
-        return True, "cuts are marked"
-    return False, "nothing marks a cut value; an agent will complete it and quote it"
+    scan = _scan_truncation(root)
+    # A file that would not parse is not a pass. This check exists to tell a
+    # call from a mention of one, and the file it could not read holds either.
+    if scan.unparsed:
+        return False, f"cannot parse {', '.join(scan.unparsed)}; a mention would read as a call"
+    # `mark_truncation(elide(...))` is the composition the scaffold used to
+    # ship. It never helps and it falsely marks whole values, so it is called
+    # out here rather than counted as a pass. See truncate.trim.
+    if scan.wrapped:
+        return False, f"{scan.wrapped[0]} wraps elide() in mark_truncation(), marking uncut values; use trim()"
+    if not scan.marks:
+        return False, "nothing marks a cut value; an agent will complete it and quote it"
+    return True, "cuts are marked"
 
 
 def _atomic_state(root: Path) -> tuple[bool, str]:

@@ -72,7 +72,6 @@ class TestTheScaffoldIsComplete:
         body = (project / "pyproject.toml").read_text()
         assert 'widget = "widget.cli:main"' in body
 
-
     def test_documented_env_vars_are_the_ones_the_code_reads(self, project):
         """`build()` upper-cases its prefix; the template had no token for that.
 
@@ -181,3 +180,94 @@ class TestTheCheckerIsHonest:
         bad.mkdir()
         (bad / "x.py").write_bytes(b"\xff\xfe not utf8")
         assert all(isinstance(r["ok"], bool) for r in run_checks(tmp_path))
+
+    def _truncation(self, tmp_path, body: str) -> dict:
+        src = tmp_path / "src"
+        src.mkdir(exist_ok=True)
+        (src / "commands.py").write_text(body)
+        return next(r for r in run_checks(tmp_path) if r["name"] == "truncation-marked")
+
+    def test_it_catches_the_composition_that_marks_uncut_values(self, tmp_path):
+        result = self._truncation(
+            tmp_path,
+            "from agentis import elide, mark_truncation\n"
+            "def compact(r):\n"
+            "    return mark_truncation(elide(r['x'], 600))\n",
+        )
+        assert result["ok"] is False
+        assert "trim()" in result["detail"]
+
+    def test_it_does_not_flag_a_docstring_that_warns_against_it(self, tmp_path):
+        """The false positive this check shipped with for one commit.
+
+        agentis' own source discusses `mark_truncation(elide(...))` in order to
+        tell people not to write it, and a substring match read the warning as
+        the offence, failing the very files that document the rule.
+        """
+        result = self._truncation(
+            tmp_path,
+            "from agentis import trim\n"
+            "def compact(r):\n"
+            '    """Use trim, never mark_truncation(elide(v, n)), see its docs."""\n'
+            "    return trim(r['x'], 600)\n",
+        )
+        assert result["ok"] is True
+
+    def test_trim_alone_counts_as_marking_cuts(self, tmp_path):
+        result = self._truncation(
+            tmp_path,
+            "from agentis import trim\ndef compact(r):\n    return trim(r['x'], 600)\n",
+        )
+        assert result["ok"] is True
+
+    def test_the_warning_docstring_is_not_itself_a_pass(self, tmp_path):
+        """The same substring flaw, pointing the other way and costing more.
+
+        The scaffold's compact() names `mark_truncation(elide(...))` in prose to
+        say not to write it. A grep for the pass counted that sentence, so a
+        project that deleted every cut and kept the docstring was reported as
+        marking cuts, and the generated suite that runs this checker stayed
+        green while the property was gone.
+        """
+        result = self._truncation(
+            tmp_path,
+            "def compact(r):\n"
+            '    """Use trim, never mark_truncation(elide(v, n)), see its docs."""\n'
+            "    return {'x': str(r['x'])}\n",
+        )
+        assert result["ok"] is False
+        assert "nothing marks a cut" in result["detail"]
+
+    def test_it_catches_the_composition_written_over_two_lines(self, tmp_path):
+        result = self._truncation(
+            tmp_path,
+            "from agentis import elide, mark_truncation\n"
+            "def compact(r):\n"
+            "    v = elide(r['x'], 600)\n"
+            "    return mark_truncation(v)\n",
+        )
+        assert result["ok"] is False
+        assert "trim()" in result["detail"]
+
+    def test_it_catches_the_composition_behind_a_method_call(self, tmp_path):
+        result = self._truncation(
+            tmp_path,
+            "from agentis import elide, mark_truncation\n"
+            "def compact(r):\n"
+            "    return mark_truncation(elide(r['x'], 600).strip())\n",
+        )
+        assert result["ok"] is False
+
+    def test_a_file_it_cannot_parse_is_not_a_pass(self, tmp_path):
+        """Skipping the unreadable file left the grep to match its text.
+
+        The composition was present, unparseable, and reported as marking cuts,
+        which is the "I did not look" failure the manual items exist to avoid.
+        """
+        result = self._truncation(
+            tmp_path,
+            "from agentis import elide, mark_truncation\n"
+            "def compact(r): return mark_truncation(elide(r['x'], 600)) if(\n",
+        )
+        assert result["ok"] is False
+        assert "cannot parse" in result["detail"]
