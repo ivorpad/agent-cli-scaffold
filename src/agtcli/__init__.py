@@ -23,7 +23,15 @@ from .output import TOKEN_BUDGET, Output, estimate_tokens
 from .state import read_json, state_dir, write_atomic, write_json
 from .truncate import elide, is_marked, mark_truncation, trim
 
-__version__ = "0.1.0"
+#: Read from the installed metadata, never written here. Two literals a bump
+#: has to keep in step are two literals that drift, which is the same failure
+#: as the exit-code table that was maintained in prose beside the enum.
+try:
+    from importlib.metadata import PackageNotFoundError, version as _version
+
+    __version__ = _version("agent-cli-scaffold")
+except PackageNotFoundError:  # a source tree nobody has installed
+    __version__ = "0+unknown"
 
 __all__ = [
     "AgtcliError",
