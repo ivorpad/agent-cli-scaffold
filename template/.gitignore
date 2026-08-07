@@ -4,3 +4,14 @@ __pycache__/
 .pytest_cache/
 dist/
 *.egg-info/
+.DS_Store
+
+# Agent working files, not part of the tool.
+.agent/
+.claude/
+.codex/
+plans/
+PLAN.md
+*.plan.md
+HANDOFF.md
+scratch/

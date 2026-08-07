@@ -1,0 +1,29 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Linux as well as macOS on purpose: the wheel-packaging check compares
+        # against a real directory listing because a case-insensitive
+        # filesystem hid a wrong-case `packages` entry, and only a
+        # case-sensitive runner proves that path.
+        os: [ubuntu-latest, macos-latest]
+        python: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v9
+        with:
+          enable-cache: true
+      - run: uv sync --python ${{ matrix.python }}
+      - run: uv run pytest -q
+      # The checklist runs on itself. `check` exits non-zero while anything
+      # fails, which is the whole point of it being a command.
+      - run: uv run agentis check .
