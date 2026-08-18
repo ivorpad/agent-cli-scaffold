@@ -19,10 +19,10 @@ from agtcli.checks import CHECKS, run_checks
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
-#: The name on an index, which is not the name you import. A dependency, a
-#: `[tool.uv.sources]` key and `importlib.metadata` all want this one; every
-#: `import` wants `agtcli`.
-DIST = "agent-cli-scaffold"
+#: The name on an index. Since 0.1.2 it matches the module name; a
+#: dependency, a `[tool.uv.sources]` key and `importlib.metadata` all read
+#: this constant.
+DIST = "agtcli"
 
 #: Installed first, checkout second. The wheel force-includes `template/` next
 #: to this module; `parents[2]/template` only exists when running from a clone.
@@ -170,7 +170,7 @@ def _direct_url() -> dict:
 def _agtcli_source() -> str | None:
     """The `[tool.uv.sources]` line a generated project needs, or None.
 
-    A generated project depends on `agent-cli-scaffold`, and that name resolves
+    A generated project depends on `agtcli`, and that name resolves
     on its own only when this copy came from an index. From a clone it needs the
     local path; from `uv tool install git+...` it needs that same URL and
     commit, or `uv sync` in the new project looks for a package published

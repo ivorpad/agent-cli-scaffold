@@ -1,6 +1,6 @@
 [project]
-name = "agent-cli-scaffold"
-version = "0.1.1"
+name = "agtcli"
+version = "0.1.2"
 description = "Build CLIs an agent can actually drive: the contract, the runtime, and the scaffold"
 readme = "README.md"
 requires-python = ">=3.11"

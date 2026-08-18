@@ -1,12 +1,11 @@
-# agent-cli-scaffold
+# agtcli
 
 [![ci](https://github.com/ivorpad/agent-cli-scaffold/actions/workflows/ci.yml/badge.svg)](https://github.com/ivorpad/agent-cli-scaffold/actions/workflows/ci.yml)
 
 Build CLIs an agent can actually drive. A runtime you import, a scaffold that
 generates a working tool, and a checklist that runs.
 
-The command and the module are both `agtcli`; `agent-cli-scaffold` is only the
-name it is published under.
+The command, the module, and the PyPI distribution are all `agtcli`.
 
 The rules and the incident behind each are in [PLAYBOOK.md](PLAYBOOK.md). This
 file is how to use the thing.
@@ -24,7 +23,7 @@ half that is still yours.
 ## Install
 
 ```bash
-pip install agent-cli-scaffold     # or: uv tool install agent-cli-scaffold
+pip install agtcli     # or: uv tool install agtcli
 agtcli --help
 ```
 
@@ -35,7 +34,7 @@ uv sync && uv tool install --editable .
 ```
 
 Either works, and the difference shows up in what you scaffold. A generated
-project depends on `agent-cli-scaffold`, and `agtcli new` pins that dependency
+project depends on `agtcli`, and `agtcli new` pins that dependency
 at wherever this copy came from: nothing to pin from an index, the local path
 from a clone, the same commit from a git install. So a project scaffolded by
 the released `agtcli` builds anywhere; one scaffolded from your clone builds

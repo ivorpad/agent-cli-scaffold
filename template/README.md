@@ -75,8 +75,7 @@ uv run pytest -q
 agtcli check .        # exits non-zero while anything fails
 ```
 
-`agent-cli-scaffold` (the distribution behind the `agtcli` you import) comes
-from PyPI unless `pyproject.toml` has a `[tool.uv.sources]` section. If it has
+The `agtcli` dependency comes from PyPI unless `pyproject.toml` has a `[tool.uv.sources]` section. If it has
 one, the `agtcli` that scaffolded this was a clone or a git install and the pin
 points back at it, so moving that directory breaks `uv sync` here. Delete the
 section to take the released version instead.

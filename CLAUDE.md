@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Commands
 
 ```bash
-uv sync                                   # add --reinstall-package agent-cli-scaffold if imports fail
+uv sync                                   # add --reinstall-package agtcli if imports fail
 uv run pytest -q                          # whole suite (106 tests)
 uv run pytest -q tests/test_contract.py   # one file
 uv run pytest -q -k "guard"               # one group
@@ -91,7 +91,7 @@ sibling directory that only exists in a clone. The wheel shipped without it
 once, which made `agtcli --help` and `agtcli check` work and `agtcli new`
 fail for everyone who had not cloned the repo.
 
-`_agtcli_source()` decides what a generated project pins `agent-cli-scaffold`
+`_agtcli_source()` decides what a generated project pins `agtcli`
 to — the distribution name, which is not the `agtcli` you import — because
 that name resolves on its own only from an index: a path pin from a clone, the
 same URL and commit from a git install, nothing at all otherwise. So a project

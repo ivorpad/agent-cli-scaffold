@@ -24,7 +24,7 @@ _LITERAL = re.compile(r'__version__\s*=\s*["\']\d+\.\d')
 
 class TestTheVersionIsStatedOnce:
     def test_it_matches_the_installed_distribution(self):
-        assert agtcli.__version__ == importlib.metadata.version("agent-cli-scaffold")
+        assert agtcli.__version__ == importlib.metadata.version("agtcli")
 
     def test_it_is_not_a_literal_in_the_package(self):
         """Read the source; importing the symbol cannot tell you this.

@@ -185,7 +185,7 @@ class TestItWorksForSomeoneWhoDidNotCloneIt:
             },
         )
         assert scaffolder._agtcli_source() == (
-            'agent-cli-scaffold = '
+            'agtcli = '
             '{ git = "https://github.com/ivorpad/agent-cli-scaffold", rev = "abc123" }'
         )
 

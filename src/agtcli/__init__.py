@@ -29,7 +29,7 @@ from .truncate import elide, is_marked, mark_truncation, trim
 try:
     from importlib.metadata import PackageNotFoundError, version as _version
 
-    __version__ = _version("agent-cli-scaffold")
+    __version__ = _version("agtcli")
 except PackageNotFoundError:  # a source tree nobody has installed
     __version__ = "0+unknown"
 
